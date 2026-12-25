@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+node_modules/
+*.tgz
+*.zip
+.env*
+.npmrc
+coverage/
+*.log
+/dist/
+/build/

@@ -1,0 +1,23 @@
+{
+  "name": "@local/dsh-fusion-mode",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "main": "./fusion-persona.mjs",
+  "exports": {
+    ".": "./fusion-persona.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "fusion-persona.mjs"
+  ],
+  "engines": {
+    "dsh": "0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
