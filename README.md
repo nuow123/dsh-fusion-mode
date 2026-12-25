@@ -1,4 +1,4 @@
-# DSH 融合助手 2.0.0
+# DSH 融合助手 2.1.0
 
 为 DeepSeek DSH 提供独立的本地助手偏好、原生设置与模式选择器集成。项目采用 MIT 许可证；既有 DeepSeek 和 BOWLUNA 材料保留各自的 MIT 声明，来源与改编范围见 [NOTICE.md](NOTICE.md)。本项目不是 DeepSeek、OpenAI 或 Anthropic 官方插件，也不提供模型账号或密钥。
 
@@ -6,11 +6,17 @@
 
 | 宿主 | 本地包文件 | npm 包 |
 | --- | --- | --- |
-| Harness 0.3.0-rc.4 | `dsh-fusion-mode-2.0.0-0.3.0-rc.4.tgz` | 不适用 |
-| Harness 0.3.0-rc.5 | `dsh-fusion-mode-2.0.0-0.3.0-rc.5.tgz` | 不适用 |
-| Desktop 0.4.0-alpha.1 (Windows) | `dsh-fusion-mode-2.0.0-0.4.0-alpha.1.tgz` | `dsh-fusion-mode@2.0.0`，仅 Desktop 专用 |
+| Harness 0.3.0-rc.4 | `dsh-fusion-mode-2.1.0-0.3.0-rc.4.tgz` | 不适用 |
+| Harness 0.3.0-rc.5 | `dsh-fusion-mode-2.1.0-0.3.0-rc.5.tgz` | 不适用 |
+| Desktop 0.4.0-alpha.1 (Windows) | `dsh-fusion-mode-2.1.0-0.4.0-alpha.1.tgz` | `dsh-fusion-mode@2.1.0`，仅 Desktop 专用 |
 
-本地三包身份均为 `@local/dsh-fusion-mode`，精确 `engines.dsh` 限制保持不变。npm 专用 tgz 使用 `dsh-fusion-mode` 不带私有标记，也保持 Desktop 精确引擎限制。两种身份共享原有 Fusion preset ID、API 路径及助手资料目录，必须二选一，禁止同时启用或安装。三个本地包的下载入口是 [GitHub v2.0.0 Release](https://github.com/nuow123/dsh-fusion-mode/releases/tag/v2.0.0)，请使用该 Release 附件清单核验。仓库根目录的 `SHA256SUMS.txt` 同时记录三份本地包和一份 npm 候选；npm 是否已上架须以官方 registry 的版本记录为准。
+本地三包身份均为 `@local/dsh-fusion-mode`，精确 `engines.dsh` 限制保持不变。npm 专用 tgz 使用 `dsh-fusion-mode` 不带私有标记，也保持 Desktop 精确引擎限制。两种身份共享原有 Fusion preset ID、API 路径及助手资料目录，必须二选一，禁止同时启用或安装。三个本地包的下载入口是 [GitHub v2.1.0 Release](https://github.com/nuow123/dsh-fusion-mode/releases/tag/v2.1.0)，请使用该 Release 附件清单核验。仓库根目录的 `SHA256SUMS.txt` 同时记录三份本地包和一份 npm 候选；npm 是否已上架须以官方 registry 的版本记录为准。
+
+## 2.1.0 有什么变化
+
+- 写入的回执晚到时，按操作编号查询，再核对助手 ID 与提交修订号，不按名字猜测，也不重新提交。暂时查不到不代表没写入。
+- 在 **设置 → 融合助手 → 提示词管理 → 查看提示词位置与内容** 复制宿主侧路径模板，浏览四种内置风格，或预览选中助手已保存的偏好和当前草稿。页面不读取私人 persona.md，也不展示完整系统提示。历史摘要不带偏好正文。
+- 输入法组合期间的导航不应触发放弃草稿。复制被拒时可手动复制。回归使用合成输入与隔离浏览器，没有操作真实系统剪贴板。
 
 ## 使用与回退
 
@@ -21,7 +27,7 @@
 
 ## 已知限制与安全边界
 
-只支持上述固定三个宿主版本，接口指纹漂移时拒绝工作。新助手偏好只作用于 persona 前缀，不替换整体系统指令；保留宿主权限、工具、项目指令和运行时上下文。旧助手数据不会自动迁移到其他助手。设置页显式保存，超大请求拒绝；网络不确定时核对同一操作收据，不重复写入。强制刷新、宿主崩溃或 SPA 强制卸载不保证草稿恢复。不要在偏好文本中输入密钥或敏感个人信息；选择后的文本可能进入宿主真实模型请求。本文只描述隔离安装与组件回归，不声称完整 Desktop GUI、真实账号、真实模型、真实用户资料迁移或生产环境已验收。
+只支持上述固定三个宿主版本，接口指纹漂移时拒绝工作。新助手偏好只作用于 persona 前缀，不替换整体系统指令；保留宿主权限、工具、项目指令和运行时上下文。旧助手数据不会自动迁移到其他助手。设置页显式保存，超大请求拒绝；网络不确定时核对同一操作收据，不重复写入。强制刷新、宿主崩溃或 SPA 强制卸载不保证草稿恢复。不要在偏好文本中输入密钥或敏感个人信息；选择后的文本可能进入宿主真实模型请求。本文只描述隔离安装与组件回归，不声称完整 Desktop GUI、真实登录、系统剪贴板、真实模型、真实用户资料迁移或生产环境已验收。
 
 更多详细行为、协议与精确构建步骤见 [README.zh.md](README.zh.md)。源文件、测试、构建脚本与三份许可证保留在本仓，官方宿主文件与测试运行数据不随代码分发。需自行从授权、原版宿主获得精确依赖。
 
@@ -40,7 +46,7 @@ npm pack "<fresh-npm-source>" --offline --ignore-scripts --pack-destination "<fr
 不要对真实 user profile 执行集成测试。创建空白的合成 HOME、TMP、DSH_HOME 等，指定独立 `FUSION_TEST_ROOT`，然后运行：
 
 ```powershell
-node --test tests/backend.test.mjs tests/data-reliability.test.mjs tests/native-roster-view.test.mjs tests/receipt-client.test.mjs
+node --test tests/backend.test.mjs tests/data-reliability.test.mjs tests/native-roster-view.test.mjs tests/receipt-client.test.mjs tests/prompt-view.test.mjs
 ```
 
 另外保留原生 host、传输与浏览器 fixture；见脚本用法。测试输入应仅含合成数据、授权的精确官方依赖。本仓不自动执行 npm publish、GitHub release、推送、安装或更新宿主。旧版本的真实发行物、用户配置与日志不属于本仓。

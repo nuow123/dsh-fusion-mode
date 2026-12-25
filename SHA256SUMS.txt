@@ -1,4 +1,4 @@
-62e1b89f8a1eac5b905c87151ff111a12a001dbbee1c174214eb1e3a3fa702b0  dsh-fusion-mode-2.0.0-0.3.0-rc.4.tgz
-4e280fcfa00dbd8d839fd7448f9564fbf6f2d7e3fcd60c804722e69201bff9b1  dsh-fusion-mode-2.0.0-0.3.0-rc.5.tgz
-e57215965202babcb9a191abadac414c506e4f5663ab4c4537b757b53537e447  dsh-fusion-mode-2.0.0-0.4.0-alpha.1.tgz
-c0bbf158389674ce04d7a0fc31e0bef8b255314d1912a74c9845f54e6ceda2f5  dsh-fusion-mode-2.0.0.tgz
+20c94b2c9243e77f67dc0df0f7face0d9471ab867232440b3a60377c2e2fbb2c  dsh-fusion-mode-2.1.0-0.3.0-rc.4.tgz
+04b12085196d0b700e4e934e28a42f15f6d8e95b5fb0bb5da945e27a106baa5a  dsh-fusion-mode-2.1.0-0.3.0-rc.5.tgz
+770c8227f0af10559846d5c7d1c38c7d4432cb6560c590713108b8f8861e2179  dsh-fusion-mode-2.1.0-0.4.0-alpha.1.tgz
+997f5e596376b05bc4d9ee5f35fbc0339fb1da7c5fba56b884dc8764340af2c1  dsh-fusion-mode-2.1.0.tgz

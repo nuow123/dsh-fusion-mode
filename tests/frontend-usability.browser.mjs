@@ -49,7 +49,7 @@ const A=dispatch('create',{config:config('Amber One')}),B=dispatch('create',{con
 const calls=[],checks=[],shots=[];let held=null,release=false
 const server=http.createServer(async(req,res)=>{try{
  assert.equal(req.headers.host,'127.0.0.1:'+server.address().port)
- const send=(type,data,status=200)=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"});res.end(data)}
+ const send=(type,data,status=200)=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','Permissions-Policy':'clipboard-write=(), clipboard-read=()', 'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"});res.end(data)}
  if(req.method==='GET'&&assets.has(req.url))return send(...assets.get(req.url))
  if(req.method==='POST'&&req.url==='/api/fusion-assistants-v2'){let raw='';for await(const c of req){raw+=c;if(raw.length>524288)throw Error('over cap')}
   const msg=JSON.parse(raw);calls.push(msg.action);if(msg.action==='update'&&held){const gate=held;held=null;await gate}
@@ -118,9 +118,24 @@ try{
  const target=await wait(async()=>(await(await fetch('http://127.0.0.1:'+cdpPort+'/json/list')).json()).find(x=>x.type==='page'&&x.url===origin+'/'))
  conn=await connection(target.webSocketDebuggerUrl);await conn.call('Runtime.enable');await idle()
  check('original pinned SettingsPanel + React slot wrapper mounted',await textAt('.fusion-editor').then(x=>x.includes('正常切换设置栏目或关闭时会先询问')))
+ await ck('prompt-guide');check('native settings exposes symbolic host path without open-directory permission',await textAt(q('legacy-path'))==='%USERPROFILE%\\.dsh-fusion-mode\\persona.md'&&!(await visible(q('preset-full'))))
+ const beforeLocal=calls.length
+ await conn.call('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]})
+ await focus(q('copy-legacy'));await key('Tab',8);await key('Tab')
+ check('forced colors: keyboard reaches file path copy and its outline is visible',await active()==='copy-legacy'&&await ev("matchMedia('(forced-colors: active)').matches && parseFloat(getComputedStyle(document.activeElement).outlineWidth)>=2"))
+ check('native clipboard policy denies write before testing fallback',await ev("!!document.featurePolicy && !document.featurePolicy.allowsFeature('clipboard-write')"))
+ await key('Enter');await wait(async()=>await textAt('.fe-status').then(s=>s.includes('手动复制')))
+ check('native clipboard refusal selects exact path without host request',await ev("String(getSelection())")===await textAt(q('legacy-path'))&&calls.length===beforeLocal)
+ await conn.call('Emulation.setEmulatedMedia',{features:[]})
+
+
+ await ck('show-preset');check('native settings shows complete package-owned Fusion template',await textAt(q('preset-full')).then(s=>s.includes('{{model}}')&&s.includes('交付前逐项核对原请求')))
+ await ck('prompt-guide')
  check('clean section navigation not intercepted',!!(await click(nav),await visible('#other')));await click(fusionNav);await idle()
  await input('create-name','not on disk');await click(fusionNav);check('current native navigation item stays safe without extra dialog',!(await visible('[role=alertdialog]'))&&await val('create-name')==='not on disk')
  await click(nav);check('dirty create: native section click held with safe default',await active()==='cancel-confirm'&&!(await visible('#other')))
+ const legacyKey=async k=>{for(const type of ['rawKeyDown','keyUp'])await conn.call('Input.dispatchKeyEvent',{type,key:k,code:k,windowsVirtualKeyCode:229,nativeVirtualKeyCode:229});await sleep(35)}
+ await legacyKey('Escape');check('IME 229 Escape keeps explicit draft-discard dialog open with safe focus',await visible('[role=alertdialog]')&&await active()==='cancel-confirm'&&mutations()===0)
  await key('Tab');check('confirmation Tab goes to explicit discard',await active()==='confirm');await key('Tab',8);check('Shift-Tab returns to safe cancel',await active()==='cancel-confirm')
  await key('Escape');check('Escape cancels inline prompt and retains draft',!await visible('[role=alertdialog]')&&await val('create-name')==='not on disk')
  await click(closeSel);check('native close is held',await visible('[role=alertdialog]'));await ck('cancel-confirm');await click(mask);check('backdrop is held',await visible('[role=alertdialog]'));await ck('cancel-confirm')
@@ -129,14 +144,25 @@ try{
  await click(nav);await ck('confirm');check('explicit discard resumes only the selected section',await visible('#other')&&!await visible('.fusion-editor'));await click(fusionNav);await idle()
  check('discard did not create or persist the draft',await val('create-name')===''&&mutations()===0&&dispatch('list').assistants.length===3)
  await focus(q('assistant-fusion'));await key('End');const end=await active();check('End moves focus without editing',end?.startsWith('assistant-')&&end!=='assistant-fusion'&&await one(q('assistant-fusion'),'n.getAttribute("aria-pressed")==="true"'))
+ await legacyKey('Home');check('legacy IME navigation preserves roster focus',await active()===end)
  await key('Home');check('Home returns focus',await active()==='assistant-fusion')
  await key('ArrowDown');const next=await active();await key('Enter');await idle();check('Enter selects exact focused assistant; async read restores focus',await active()===next&&await one(q(next),'n.getAttribute("aria-pressed")==="true"'))
  await input('assistant-filter','AMBER');check('case insensitive filtering leaves one result without a write',await visible(q('assistant-'+A.id))&&!await visible(q('assistant-'+B.id))&&mutations()===0)
  await focus(q('assistant-'+A.id));await key(' ');await idle();check('Space activates filtered assistant',await val('name')==='Amber One')
+ await ck('edit-prompt');await select('prompt-mode','replace');await ck('prompt-guide');await ck('effective-toggle');const m0=mutations()
+ await focus(q('prompt'));await one(q('prompt'),'(n.select(),true)')
+ await ev("window.a2Comps=[];for(const t of ['compositionstart','compositionend'])document.addEventListener(t,()=>window.a2Comps.push(t),true)")
+ await conn.call('Input.imeSetComposition',{text:'草稿',selectionStart:2,selectionEnd:2})
+ await conn.call('Input.insertText',{text:'中文草稿{{model}}<example>'});await sleep(80)
+ check('CDP Chinese composition stays in prompt, updates only literal local preview, no mutation',await ev("window.a2Comps.includes('compositionstart')&&window.a2Comps.includes('compositionend')")&&await active()==='prompt'&&await textAt(q('effective')+' pre')==='中文草稿{{model}}<example>'&&await val('prompt')==='中文草稿{{model}}<example>'&&mutations()===m0)
+ await ck('prompt-guide');await ck('discard');await ck('confirm');await idle()
+ await ck('hide-prompt')
+
+
  await select('style','codex');check('select rerender retains control focus',await active()==='style')
- await select('style','fusion');await input('description','local changed');await input('prompt','local text');await input('name','shared edit')
+ await select('style','fusion');await input('description','local changed');await ck('edit-prompt');await input('prompt','local text');await input('name','shared edit')
  await input('assistant-filter','no match');check('empty results retain dirty edit and a live count',await textAt(q('filter-count')).then(x=>x.includes('没有匹配项'))&&await val('description')==='local changed'&&await val('name')==='shared edit')
- await input('assistant-filter','');await click(q('assistant-'+B.id));await idle();await click(q('assistant-'+A.id));await idle();check('selection preserves assistant-specific dirty draft',await val('name')==='shared edit'&&await val('prompt')==='local text')
+ await input('assistant-filter','');await click(q('assistant-'+B.id));await idle();await click(q('assistant-'+A.id));await idle();await ck('edit-prompt');check('selection preserves assistant-specific dirty draft',await val('name')==='shared edit'&&await val('prompt')==='local text')
  const prior=dispatch('get',{id:A.id})
  dispatch('update',{id:A.id,expectedRevision:prior.revision,changes:{...prior.config,name:'shared edit',description:'disk changed',style:'codex'}})
  const m=mutations();await ck('compare-disk');await idle();const diff=q('disk-diff')
@@ -164,6 +190,17 @@ try{
  await input('create-name','escape-discard');await key('Escape');await ck('confirm');check('Escape intent resumes native close only after consent',!await visible('[data-shortcut-modal=settings]'))
  await click('#open');await idle();await input('create-name','discard through backdrop');await click(mask);await ck('confirm')
  check('backdrop leaves only after explicit confirmation',!await visible('[data-shortcut-modal=settings]')&&mutations()===m+1)
+ const sameName='同名合成助手', twins=['FIRST','SECOND'].map(marker=>dispatch('create',{config:{...config(sameName),promptMode:'replace',prompt:marker}}))
+ await click('#open');await idle();await ck('prompt-guide')
+ const uiWrites=mutations()
+ for(const [idx,twin] of twins.entries()){
+   await ck('assistant-'+twin.id);await idle()
+   check('same display name resolves to its exact opaque record '+idx,await textAt(q('record-path'))==='%USERPROFILE%\\.dsh-fusion-mode\\assistants-v2\\'+twin.id+'.json'&&await val('name')===sameName&&!await visible(q('effective'))&&!await visible(q('prompt')))
+   await ck('effective-toggle');check('explicit preview uses only selected saved assistant '+idx,await textAt(q('effective')+' pre')===twin.config.prompt&&(await textAt(q('effective'))).includes('已保存版本'))
+ }
+ check('same-name review remained read-only',mutations()===uiWrites)
+
+
  check('no browser exception',errorCount===0);success=true
 }catch(e){failure=String(e.stack||e);try{if(conn)await shot('failure')}catch{};process.exitCode=1}
 finally{

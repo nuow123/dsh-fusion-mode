@@ -1,8 +1,9 @@
 // Isolated real browser + actual Fusion createStore; no real host/profile or network services.
-// Usage: node tests/frontend.browser.mjs <fresh-isolated-evidence-directory>
+// Usage: node tests/frontend.browser.mjs <fresh-isolated-evidence-directory> [--late-receipt]
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
+import {lateReceiptCases} from './late-receipt-cases.mjs'
 import {spawn} from 'node:child_process'
 import {createStore,dataRootForHome} from '../backend/store.mjs'
 const parent=process.argv[2]
@@ -34,7 +35,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&req.url==='/fixture.css')return send('text/css','body{font:15px system-ui;margin:28px;color:#262626;background:#fafafa}#root{max-width:1000px;margin:auto}')
   if(req.method==='GET'&&req.url==='/api/fusion-assistants-v2/editor.css')return send('text/css',fs.readFileSync(new URL('../frontend/editor.css',import.meta.url)))
   if(req.method==='GET'&&req.url==='/client.js')return send('text/javascript;charset=utf-8',fs.readFileSync(new URL('../frontend/client.js',import.meta.url)))
-  if(req.method==='GET'&&req.url==='/scenario.js')return send('text/javascript;charset=utf-8','import {mountFusionEditor} from "/client.js";('+scenario.toString()+')(mountFusionEditor);')
+  if(req.method==='GET'&&req.url==='/scenario.js')return send('text/javascript;charset=utf-8','import {mountFusionEditor} from "/client.js";('+(process.argv.includes('--late-receipt')?lateReceiptCases:scenario).toString()+')(mountFusionEditor);')
   if(req.method!=='POST'||!['/api','/result'].includes(req.url)) {res.writeHead(404);return res.end()}
   let raw=Buffer.alloc(0)
   for await (const chunk of req){raw=Buffer.concat([raw,chunk]);if(raw.length>512*1024)throw Error('size')}
@@ -90,7 +91,7 @@ try{
  const result=await Promise.race([completion,new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('Browser test timed out')),90000)),new Promise((_,reject)=>proc.once('error',reject)),new Promise((_,reject)=>proc.once('exit',code=>{if(code!==0)reject(Error('Browser exited '+code))}))])
  let screenshots='captured'
  try{await screenshot()}catch(e){screenshots='not captured: '+String(e.message)}
- const report={node:process.version,browser:chrome,browserVersion:await browserVersionAndClose(),fixture:dir,screenshots,result,calls}
+ const report={node:process.version,browser:chrome,browserVersion:await browserVersionAndClose(),loopbackHTTP:server.address().port,fixture:dir,screenshots,result,calls}
  fs.writeFileSync(path.join(dir,'RESULT.json'),JSON.stringify(report,null,2))
  console.log(JSON.stringify(report,null,2))
  if(!result.ok)process.exitCode=1
@@ -128,7 +129,7 @@ async function scenario(mountFusionEditor){
  const list=async()=> (await rpc({action:'list',payload:{}})).data.assistants
  const get=async id=>(await rpc({action:'get',payload:{id}})).data
  const create=async name=>{input('create-name',name);await click('create');return (await list()).find(x=>x.name===name).id}
- const switchTo=async id=>click('assistant-'+id)
+ const switchTo=async id=>{await click('assistant-'+id);if(q('edit-prompt'))await click('edit-prompt')}
  const importFile=async (content,name='input.json')=>{
   const dt=new DataTransfer();dt.items.add(new File([content],name,{type:'application/json'}))
   const file=q('import-file');file.files=dt.files;file.dispatchEvent(new Event('change',{bubbles:true}))
@@ -139,10 +140,45 @@ async function scenario(mountFusionEditor){
  try{
   controller=mountFusionEditor(root,{request});await controller.ready;await idle()
   assert(text().includes('旧版')&&text().includes('只读')&&!q('save')&&!q('select'),'legacy read-only and no native callback claim')
+  await click('prompt-guide')
+  assert(q('legacy-path').textContent==='%USERPROFILE%\\.dsh-fusion-mode\\persona.md'&&q('directory-path').textContent==='%USERPROFILE%\\.dsh-fusion-mode'&&!q('record-path')&&!q('effective-toggle'),'legacy paths use host-side template; no private file preview')
+  const publicStyles=(await rpc({action:'catalog',payload:{}})).data.styles
+  const readsBefore=receiptCalls.length
+  assert(!q('preset-full')&&!q('effective'),'guide initially shows no prompt contents')
+  await click('show-preset')
+  for(const p of publicStyles){select('view-preset',p.id);assert(q('preset-full').textContent===p.text,'package-owned full text: '+p.id)}
+  assert(receiptCalls.length===readsBefore,'viewing presets needs no additional request')
+  await click('prompt-guide')
   const a=await create('助手 A <img src=x onerror=alert(1)>')
   assert(!root.querySelector('img')&&text().includes('<img src=x onerror=alert(1)>'),'literal untrusted name, no HTML injection')
   input('prompt','A 未保存草稿 {{model}} <svg onload=alert(1)>')
+  await click('prompt-guide')
+  assert(q('record-path').textContent==='%USERPROFILE%\\.dsh-fusion-mode\\assistants-v2\\'+a+'.json','individual path uses exact assistant ID')
+  const localBefore=receiptCalls.length
+  let copied=null
+  const cb=Object.getOwnPropertyDescriptor(navigator,'clipboard')
+  try{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async p=>{copied=p}}})
+    await click('copy-record')
+    assert(copied===q('record-path').textContent,'copy writes only selected symbolic path (simulated clipboard)')
+    navigator.clipboard.writeText=async()=>{throw Error('fixture denied')}
+    await click('copy-legacy')
+    assert(text().includes('手动复制')&&String(window.getSelection())===q('legacy-path').textContent,'clipboard refusal selects symbolic path for manual copy')
+  }finally{if(cb)Object.defineProperty(navigator,'clipboard',cb);else delete navigator.clipboard}
+  await click('effective-toggle')
+  const shown=()=>Array.from(q('effective').querySelectorAll('pre'),n=>n.textContent)
+  assert(shown().length===1&&shown()[0]===publicStyles[0].text&&q('effective').textContent.includes('未保存草稿'),'default draft excludes dormant private input')
+  select('style','codex');select('prompt-mode','append')
+  assert(shown().length===2&&shown()[1]===q('prompt').value&&!root.querySelector('svg'),'append uses literal text in a separate section; not HTML')
+  input('prompt','  ');assert(shown().length===1,'blank append contributes no section')
+  select('prompt-mode','replace');assert(shown().length===0&&q('save').disabled,'blank replacement refuses effective preview')
+  input('prompt','A 未保存草稿 {{model}} <svg onload=alert(1)>')
+  assert(shown().length===1&&shown()[0]===q('prompt').value,'replacement is literal, with no interpolation or trimming')
+  assert(receiptCalls.length===localBefore,'copy and live draft preview perform zero host requests')
+  select('style','fusion');select('prompt-mode','default')
   const b=await create('助手 B')
+  assert(!q('effective')&&!q('preset-full'),'private preview never follows a different selected ID')
+  await click('prompt-guide')
   input('prompt','B 未保存草稿')
   await switchTo(a)
   assert(q('prompt').value.includes('A 未保存草稿')&&text().includes('未保存：2 位助手'),'per-assistant draft switching')
@@ -167,6 +203,10 @@ async function scenario(mountFusionEditor){
   input('prompt','替换风格前缀')
   await click('save')
   assert((await get(a)).config.promptMode==='replace','replace persisted via backend')
+  await click('assistant-'+b);await click('assistant-'+a)
+  assert(!q('prompt')&&!text().includes('替换风格前缀')&&q('edit-prompt'),'switching to saved assistant conceals its prompt and history excerpts')
+  await click('edit-prompt')
+  assert(q('prompt').value==='替换风格前缀','explicit edit reveals only the current assistant value')
   select('prompt-mode','default');await click('save')
   assert((await get(a)).config.prompt==='替换风格前缀','default mode preserves dormant prompt')
   // Read history metadata first, then on-demand complete preview; restoration explicit.

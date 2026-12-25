@@ -8,9 +8,17 @@
  */
 const PROMPT_MODE = { default: '默认', append: '追加', replace: '替换' }
 const PROMPT_HELP = {
-  default: '使用选定风格的默认偏好；下方文字仅保留为草稿，不参与请求。',
+  default: '使用选定风格的默认偏好；保存时也会保存下方文字，但它不参与此模式的请求。',
   append: '在选定的风格偏好之后追加你的文字。',
   replace: '仅替换本插件提供的风格前缀；不会替换系统、项目、权限或安全指令。'
+}
+// A local projection of backend/styles.mjs; contract tests compare exact section texts.
+// Never obtain runtime context or open any user file to produce this view.
+function fusionDraftSections(c,preset){
+  if(typeof preset!=='string'||!preset||!own(PROMPT_MODE,c.promptMode)||
+     !checkText(c.prompt,65536)||(c.promptMode==='replace'&&!c.prompt.trim()))return null
+  if(c.promptMode==='replace')return [c.prompt]
+  return c.promptMode==='append'&&c.prompt.trim()?[preset,c.prompt]:[preset]
 }
 const ERROR = {
   conflict: '磁盘配置已变化，本次没有覆写。可读取三方差异或查看草稿 JSON；不要重复保存。',
@@ -116,35 +124,65 @@ function newFusionOperationId(random=globalThis.crypto){
   const buf=new Uint8Array(16);random.getRandomValues(buf)
   return 'fx-'+Date.now()+'-'+Array.from(buf,x=>x.toString(16).padStart(2,'0')).join('')
 }
+const validOperationNumber=s=>typeof s==='string'&&/^fx-\d{13}-[a-f0-9]{32}$/.test(s)
+const validRevision=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
 function receiptMatches(r,op){
-  return r?.operationId===op.operationId&&r.state==='committed'&&/^fusion-a-[a-f0-9]{32}$/.test(r.id)&&
-    /^[a-f0-9]{64}$/.test(r.revision)&&Number.isSafeInteger(r.generation)&&r.generation>0&&
-    r.deleted===(op.action==='delete')&&(!op.expectedId||r.id===op.expectedId)
+  return validOperationNumber(op.operationId)&&r?.operationId===op.operationId&&r.state==='committed'&&
+    typeof r.id==='string'&&/^fusion-a-[a-f0-9]{32}$/.test(r.id)&&validRevision(r.revision)&&
+    Number.isSafeInteger(r.generation)&&r.generation>0&&typeof r.deleted==='boolean'&&
+    (op.action==='lookup'||r.deleted===(op.action==='delete'))&&(!op.expectedId||r.id===op.expectedId)
+}
+// Project only verified public metadata. Never retain a payload, config, history or raw reply in the receipt.
+function receiptRef(r){return {id:r.id,revision:r.revision,generation:r.generation,deleted:r.deleted}}
+function sameRef(a,b){return a.id===b.id&&a.revision===b.revision&&a.generation===b.generation&&a.deleted===b.deleted}
+async function locateFusionReceipt(send,r){
+  if(r.deleted)return {location:{kind:'deleted'}}
+  let reply;try{reply=await send({action:'get',payload:{id:r.id}})}catch{}
+  if(reply?.ok===false&&reply.error?.code==='notFound')return {location:{kind:'missing'}}
+  const d=reply?.ok===true?reply.data:null
+  if(validDetail(d,r.id)&&validRevision(d.revision)&&Number.isSafeInteger(d.generation)){
+    if(d.revision===r.revision&&d.generation===r.generation)return {location:{kind:'exact'},detail:d}
+    if(d.revision!==r.revision&&d.generation>r.generation)return {location:{kind:'later',revision:d.revision,generation:d.generation}}
+  }
+  return {location:{kind:'unverified'}}
+}
+function receiptDescription(r){
+  if(!r.verified)return ({notApplied:'已确认未应用',pending:'在途，尚未确认',notFound:'未找到证据，不等于没写入',expired:'已超出核验期限，无法确认',unknown:'无法确认写入结果'})[r.state]||'无法确认写入结果'
+  switch(r.location?.kind){
+    case 'exact':return '已提交；按 ID 读取的是本次版本（第 '+r.verified.generation+' 版）。'
+    case 'later':return '已提交；按 ID 读取的是后续版本（第 '+r.location.generation+' 版），不是本次版本（第 '+r.verified.generation+' 版）。'
+    case 'deleted':return '已提交；本次删除墓碑已确认，没有可打开的内容。'
+    case 'missing':return '已提交；按该 ID 当前未找到助手，可能已删除。无法确认当前版本。'
+    case 'contradiction':return '此前已确认提交，但服务器此后对同一编号返回了不一致的回执。无法确认当前版本，不改用其他助手。'
+    default:return '已提交；无法确认当前版本。不以同名助手替代。'
+  }
 }
 async function queryFusionReceipt(send,op){
   let q;try{q=await send({action:'operationStatus',payload:{operationId:op.operationId}})}catch{}
   const d=q?.ok===true?q.data:null
   if(d?.operationId!==op.operationId)return {state:'unknown'}
-  if(d.state==='committed')return receiptMatches(d,op)?d:{state:'unknown'}
+  if(d.state==='committed')return receiptMatches(d,op)?{operationId:op.operationId,state:'committed',...receiptRef(d)}:{state:'unknown'}
   return {state:['pending','notApplied','notFound','expired','unknown'].includes(d.state)?d.state:'unknown'}
 }
 // Exactly one data-changing call. Everything after an ambiguous acknowledgement is read-only.
 async function submitFusionWrite(send,action,payload,op,observe,recovered){
   let result;try{result=await send({action,payload,operationId:op.operationId})}catch{}
   const valid=(data,r)=>action==='delete'?data?.id===r.id&&data?.deleted===true&&data?.revision===r.revision:
-    validDetail(data,r.id)&&data.revision===r.revision
+    validDetail(data,r.id)&&data.revision===r.revision&&data.generation===r.generation
   if(result?.ok===true&&receiptMatches(result.operation,op)&&valid(result.data,result.operation))return result
   const code=result?.error?.code
   if(result?.ok===false&&typeof code==='string'&&!RECEIPT_UNKNOWN.has(code))return result
   const receipt=await queryFusionReceipt(send,op)
+  const held={...op,state:receipt.state,durabilityBlocked:code==='durabilityUnavailable'}
   if(receipt.state==='committed'){
-    // A subsequent write may already have replaced this revision. Never substitute its contents as this result.
+    // A subsequent write may already have replaced this revision. Never install its contents as this result.
     recovered?.()
     if(action==='delete')return {ok:true,operation:receipt,data:{id:receipt.id,deleted:true,revision:receipt.revision}}
-    let read;try{read=await send({action:'get',payload:{id:receipt.id}})}catch{}
-    if(read?.ok===true&&valid(read.data,receipt))return {ok:true,operation:receipt,data:read.data}
+    const {location,detail}=await locateFusionReceipt(send,receipt)
+    if(detail)return {ok:true,operation:receipt,data:detail}
+    held.verified=receiptRef(receipt);held.location=location
   }
-  observe({...op,state:receipt.state,durabilityBlocked:code==='durabilityUnavailable'});return {ok:false,error:{code:'checkReceipt'}}
+  observe(held);return {ok:false,error:{code:'checkReceipt'}}
 }
 export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={}) {
   if (!rootElement || rootElement.nodeType!==1 || typeof request!=='function') throw new TypeError('Fusion editor requires a DOM root and request callback')
@@ -163,11 +201,14 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       }
     }
   }catch{/* A non-navigable or invalid document base gets semantic controls, not a fallback URL. */}
-  const body=doc.createElement('div')
-  shell.append(body);rootElement.append(shell)
+  const intro=doc.createElement('div'),body=doc.createElement('div'),status=doc.createElement('div')
+  // A stable live region announces updates across renders; don't replace a focused control to announce text.
+  status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true')
+  shell.append(intro,status,body);rootElement.append(shell)
   let catalog=null, roster=[], issues=[], selected='fusion', alive=true, busy=false, refreshNeeded=true
   let message='正在读取配置…', error=false, createDraft=newDraft(), confirmation=null, preview=null, showDraft=false
-  let lastReceipt=null
+  let guideOpen=false, presetView=null, presetOpen=false, effectiveOpen=false, editPrivate=false, previousTarget=null
+  let lastReceipt=null,lookupOpen=false,lookupText='',lookupReceipt=null
   let refs={}, filterText='', menuKey='fusion', diskComparison=null, compareRef=null, pendingFocus=null, returnFocus=null
   // Only scoped render-to-render focus; never steal it back from another settings section.
   function bookmark(){
@@ -221,7 +262,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(!refs.status)return
     refs.status.className='fe-status'+(error?' fe-error':'')
     const count=[...entries.values()].filter(isDirty).length
-    refs.status.textContent=message+(count||createDirty()?' · 未保存：'+count+' 位助手'+(createDirty()?'，另有新建输入':''):'')
+    const text=message+(count||createDirty()?' · 未保存：'+count+' 位助手'+(createDirty()?'，另有新建输入':''):'')
+    if(refs.status.textContent!==text)refs.status.textContent=text
   }
   function summaryFor(e) {
     const d=e.detail,c=d.config
@@ -247,6 +289,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     let result
     if(RECEIPT_WRITES.has(action)){
       if(lastReceipt)throw dataError('checkReceipt')
+      lookupOpen=false;lookupReceipt=null;lookupText=''
       const op={operationId:newFusionOperationId(win?.crypto),action,expectedId:['update','restore','delete'].includes(action)?payload.id:null}
       result=await submitFusionWrite(request,action,payload,op,r=>{if(alive)lastReceipt=r},()=>{if(alive)onRecovered?.()})
     }else{try {result=await request({action,payload})}catch{throw dataError('transport')}}
@@ -280,7 +323,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     roster=data.assistants;issues=data.issues
     const byId=new Map(roster.map(r=>[r.id,r]))
     for(const [id,e] of entries)if(!isDirty(e)&&(!byId.has(id)||byId.get(id).revision!==e.detail.revision))entries.delete(id)
-    if(!byId.has(selected)&&!isDirty(chosen())){selected='fusion';preview=null;showDraft=false}
+    // Receipt reconciliation is observational. A missing edited target must not select even the legacy fallback.
+    if(!byId.has(selected)&&!isDirty(chosen())&&!lastReceipt&&!(lookupOpen&&lookupReceipt)){selected='fusion';preview=null;showDraft=false}
     if(reloadSelected)await loadSelected()
   }
   async function operate(label,work,{mutating=false}={}){
@@ -295,17 +339,50 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       }
     }finally{busy=false;if(alive)render()}
   }
+  async function checkReceipt(op){
+    const r=await queryFusionReceipt(request,op)
+    if(!alive)return op
+    // Once committed, never retarget even if a later read loses the journal or contradicts its identity.
+    if(op.verified&&r.state==='committed'&&!sameRef(op.verified,r))return {...op,checked:true,location:{kind:'contradiction'}}
+    if(r.state!=='committed')return op.verified
+      ?{...op,checked:true,location:{kind:op.location?.kind==='contradiction'?'contradiction':'unverified'}}:{...op,checked:true,state:r.state}
+    const verified=receiptRef(r),{location}=await locateFusionReceipt(request,verified)
+    return {...op,checked:true,state:'committed',verified,location}
+  }
+  async function lookup(){
+    if(lastReceipt||!validOperationNumber(lookupText.trim()))return
+    const operationId=lookupText.trim()
+    await operate('正在按操作编号核对…',async()=>{
+      const op=lookupReceipt?.operationId===operationId?lookupReceipt:{operationId,action:'lookup'}
+      const result=await checkReceipt(op);if(!alive)return
+      lookupReceipt=result;pendingFocus={id:'receipt-result'}
+      setStatus(receiptDescription(result)+' 不切换助手或会话，草稿未改动。')
+    })
+  }
+  async function locate(receipt){
+    if(!receipt.verified||receipt.location?.kind==='contradiction')return
+    await operate('正在按助手 ID 只读定位…',async()=>{
+      const {location}=await locateFusionReceipt(request,receipt.verified);if(!alive)return
+      const result={...receipt,location}
+      if(receipt===lastReceipt)lastReceipt=result;else if(receipt===lookupReceipt)lookupReceipt=result;else return
+      pendingFocus={id:'receipt-result'};setStatus(receiptDescription(result)+' 不切换助手或会话，草稿未改动。')
+    })
+  }
   async function refresh(){
     refreshNeeded=true
     await operate('正在重读…',async()=>{
       await loadCatalog();await loadRoster()
       if(lastReceipt){
-        const r=await queryFusionReceipt(request,lastReceipt);if(!alive)return
-        lastReceipt={...lastReceipt,state:r.state,checked:true}
-        if(r.state==='committed')onRecovered?.()
+        const prior=lastReceipt,result=await checkReceipt(prior);if(!alive)return
+        lastReceipt=result
+        if(result.verified&&!prior.verified)onRecovered?.()
+      }else if(lookupOpen&&lookupReceipt){
+        const result=await checkReceipt(lookupReceipt);if(!alive)return
+        lookupReceipt=result
       }
       refreshNeeded=!!lastReceipt;preview=null;diskComparison=null;compareRef=null
-      setStatus('已重读宿主目录及助手列表。未保存草稿和原始 revision 均保留。')
+      const shown=lastReceipt||(lookupOpen&&lookupReceipt)
+      setStatus((shown?receiptDescription(shown)+' ':'')+'已重读宿主目录及助手列表。未保存草稿和原始 revision 均保留。')
     })
   }
   async function afterWrite(label){
@@ -346,6 +423,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
   }
   function itemLabel(id,e,s){
     const chunks=[]
+    const receipt=lastReceipt||(lookupOpen&&lookupReceipt)
+    if(s&&receipt?.verified?.id===id&&['exact','later'].includes(receipt.location?.kind))chunks.push('此收据对应的助手 · '+id)
     if(isDirty(e))chunks.push('未保存')
     if(!s)chunks.push('磁盘记录不在列表')
     else if(s.legacy)chunks.push('旧版 · 只读')
@@ -358,6 +437,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(refs.create)refs.create.disabled=blocked()||refreshNeeded||!catalog||!validConfig(createDraft)
     if(refs.resetCreate)refs.resetCreate.disabled=blocked()||!createDirty()
     const e=chosen(),s=currentSummary(),valid=!!e&&validConfig(e.value),dirty=isDirty(e)
+    if(refs.effective)paintEffective(e)
+    if(refs.hidePrompt)refs.hidePrompt.disabled=blocked()||!e?.value.prompt
     if(refs.name)refs.name.textContent=e?.value.name||'未命名'
     if(refs.save)refs.save.disabled=blocked()||refreshNeeded||!s||!dirty||!valid||s.revision!==e.detail.revision
     if(refs.discard)refs.discard.disabled=blocked()||!dirty
@@ -386,7 +467,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(refs.filterCount.textContent!==count)refs.filterCount.textContent=count
   }
   function menuKeys(ev){
-    if(!['ArrowDown','ArrowUp','Home','End'].includes(ev.key)||ev.altKey||ev.ctrlKey||ev.metaKey||ev.isComposing)return
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(ev.key)||ev.altKey||ev.ctrlKey||ev.metaKey||ev.isComposing||ev.keyCode===229)return
     const available=(refs.menuRows||[]).filter(x=>!x.b.hidden&&!x.b.disabled)
     const i=available.findIndex(x=>x.b===ev.target);if(i<0)return
     const n=available.length
@@ -556,23 +637,128 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       setStatus('已请求宿主选择此助手。实际会话以宿主模式菜单为准。')
     })
   }
+  function receiptPanel(r,active){
+    const title=active?'本次操作收据':'按编号查询的收据',row=section(title);row.dataset.fusion='receipt';row.setAttribute('aria-label',title)
+    row.append(hint((r.durabilityBlocked?'宿主拒绝可靠持久写入；没有使用降级写法。 ':'')+'操作编号：'+r.operationId))
+    const result=el('div','fe-receipt-result');result.dataset.fusion='receipt-result';result.tabIndex=-1
+    result.setAttribute('role','region');result.setAttribute('aria-label','收据的只读定位结果')
+    result.append(hint(receiptDescription(r)))
+    if(r.verified){
+      result.append(hint('助手 ID：'+r.verified.id),hint('本次提交修订号（第 '+r.verified.generation+' 版）：'+r.verified.revision))
+      if(r.location?.kind==='later')result.append(hint('当前修订号（第 '+r.location.generation+' 版）：'+r.location.revision))
+    }
+    row.append(result,hint('只读核对，不会重发或替你选择助手。若要重开后再查，请自行保留操作编号；本页不保存编号或草稿。'))
+    if(r.verified&&!r.verified.deleted&&r.location?.kind!=='contradiction')row.append(button('按助手 ID 只读定位',()=>locate(r),{id:'locate-receipt'}))
+    if(active&&r.checked&&r.state!=='pending')row.append(button('结束核对，保留草稿',()=>ask('结束本次核对？','不会再次发送、丢弃草稿或把未知结果记成成功。请先检查现有助手，以免重复新建。',()=>{lastReceipt=null;refreshNeeded=false;pendingFocus={id:'refresh'};setStatus('已结束核对，没有发送写入。');render()}),{id:'ack-receipt'}))
+    return row
+  }
+  function disclosure(label,id,open,action){
+    const b=button(label,action,{id});b.setAttribute('aria-expanded',String(open));return b
+  }
+  function pathRow(label,path,id){
+    const row=el('div','fe-row'),code=el('code','fe-path',path)
+    code.dataset.fusion=id+'-path'
+    const copy=button('复制'+label,async()=>{
+      // No fallback via a host command, clipboard read, absolute home lookup, or RPC.
+      try{
+        await win.navigator.clipboard.writeText(path)
+        if(alive&&body.contains(copy))setStatus('已复制'+label+'。')
+      }catch{
+        if(!alive||!body.contains(copy))return
+        const range=doc.createRange();range.selectNodeContents(code)
+        const sel=win.getSelection();sel?.removeAllRanges();sel?.addRange(range)
+        setStatus('未能自动复制。请手动复制所示路径。',true)
+      }
+    },{id:'copy-'+id})
+    row.append(code,copy);return row
+  }
+  function paintEffective(e){
+    if(!e||!refs.effective)return
+    const c=e.value,parts=fusionDraftSections(c,style(c.style)?.text)
+    const box=refs.effective
+    box.replaceChildren(hint((isDirty(e)?'未保存草稿':'编辑时读取的已保存版本')+' · '+PROMPT_MODE[c.promptMode]+' · '+(style(c.style)?.label||c.style)))
+    if(!parts){box.append(hint('无法预览：请检查风格是否可用、文字是否有效、替换内容是否为空。'));return}
+    parts.forEach((part,i)=>{
+      box.append(hint(i===1?'第二段：个人追加（字面文字）':c.promptMode==='replace'?'第一段：个人替换（字面文字）':'第一段：包内风格原文'),
+        el('pre','fe-preview',part))
+    })
+    box.append(hint('只列出本插件提供的偏好片段。包内模板占位符保留原样；不含宿主、项目、工具、权限、运行时上下文或模型最终收到的完整系统提示词。'))
+  }
+  function promptGuide(){
+    const box=section('提示词管理'),e=chosen()
+    box.append(hint('查找原融合模式的个人文件、包内预设全文，以及当前独立助手的偏好。'),
+      disclosure(guideOpen?'收起提示词管理':'查看提示词位置与内容','prompt-guide',guideOpen,()=>{
+        guideOpen=!guideOpen;if(!guideOpen){presetView=null;presetOpen=false;effectiveOpen=false}render()
+      }))
+    if(!guideOpen)return box
+    const windows=catalog?.hostPathStyle==='windows',posix=catalog?.hostPathStyle==='posix',sep=windows?'\\':'/'
+    const dir=windows?'%USERPROFILE%\\.dsh-fusion-mode':'$HOME/.dsh-fusion-mode'
+    box.append(el('h4','','原融合模式 · 外置 persona.md'))
+    if(windows||posix){
+      box.append(pathRow('个人文件路径',dir+sep+'persona.md','legacy'),pathRow('所在目录路径',dir,'directory'),
+        hint(windows?'在运行 DSH 的电脑上打开文件资源管理器，把目录路径粘到地址栏。若不存在，从 %USERPROFILE% 新建 .dsh-fusion-mode 文件夹。':'在运行 DSH 的宿主账号主目录中进入（或新建）隐藏文件夹 .dsh-fusion-mode。'))
+    }else box.append(hint('未能确认宿主平台。请在运行 DSH 的账号主目录下查找 .dsh-fusion-mode/persona.md。'))
+    box.append(pathRow('原模式包内相对路径','cordis.patch.yml','legacy-package'),
+      hint('无外置文件时，原模式使用该补丁中 preset-fusion 的 persona 前缀，与包内融合风格同文。'),
+      hint('没有文件就使用包内默认。要自定义，请新建 UTF-8 纯文本 persona.md（不是 persona.md.txt，最多 64 KiB）。无标记默认追加；或在首行写 <!-- fusion-mode: append --> 或 <!-- fusion-mode: replace -->，从下一行写正文。首行 <!-- fusion-mode: default --> 可恢复包内默认。'),
+      hint('彻底退出并重启宿主，再开新会话。这里只给位置，不探测文件是否存在、不读取或显示私人文件，不会打开本机目录。远程访问时指宿主账号，不是浏览器账号。'),
+      el('h4','','包内风格 · 只读源码'))
+    const publicStyles=(catalog?.styles||[]).filter(s=>['fusion','codex','claude-code','custom'].includes(s.id)&&typeof s.text==='string')
+    if(!publicStyles.length)box.append(hint('此宿主未返回可核实的包内全文。可查已安装插件中的 persona.zh.txt 和 backend/styles.mjs。'))
+    else{
+      const target=presetView||e?.value.style||'fusion',preset=publicStyles.find(s=>s.id===target)
+      box.append(hint('以下是插件安装包内的相对路径，不在个人主目录。融合全文来自 persona.zh.txt；其余三种来自 backend/styles.mjs。无需编辑或重新打包。'),
+        selectField('浏览包内风格',target,publicStyles,v=>{presetView=v;render()},'view-preset'),
+        pathRow('包内相对路径',target==='fusion'?'persona.zh.txt':'backend/styles.mjs','package'),
+        disclosure(presetOpen?'收起预设全文':'查看所选预设全文','show-preset',presetOpen,()=>{presetOpen=!presetOpen;render()}))
+      if(presetOpen&&preset){const pre=el('pre','fe-preview',preset.text);pre.dataset.fusion='preset-full';box.append(pre)}
+    }
+    box.append(el('h4','','独立助手 · 每个 ID 一份'))
+    if((windows||posix)&&e&&/^fusion-a-[a-f0-9]{32}$/.test(selected)){
+      box.append(pathRow('助手记录路径',dir+sep+'assistants-v2'+sep+selected+'.json','record'))
+    }
+    box.append(hint('从助手列表选中要编辑的助手。记录按 ID 而非名称区分，创建时生成，不要手改 JSON。独立助手不继承 persona.md。编辑后点「保存配置」，在新会话中选该助手；菜单未更新时刷新页面，必要时重启宿主。'))
+    if(e){
+      box.append(disclosure(effectiveOpen?'收起当前助手预览':'预览当前助手的插件偏好','effective-toggle',effectiveOpen,()=>{effectiveOpen=!effectiveOpen;render()}))
+      if(effectiveOpen){
+        refs.effective=el('div');refs.effective.dataset.fusion='effective';refs.effective.setAttribute('role','region');refs.effective.setAttribute('aria-label','当前助手的插件偏好预览')
+        box.append(refs.effective)
+      }
+    }
+    return box
+  }
   function render(){
     if(!alive)return
+    if(previousTarget!==selected){previousTarget=selected;effectiveOpen=false;editPrivate=false;presetView=null;presetOpen=false}
     const previous=bookmark(),focusBefore=doc.activeElement,hadEditorFocus=body.contains(focusBefore)
     if(previous&&!confirmation&&!['cancel-confirm','confirm'].includes(previous.id))pendingFocus=previous
     refs={markers:new Map(),counters:[],restoreButtons:[],menuRows:[]}
     body.replaceChildren()
-    body.append(el('h2','','Fusion 助手设置'),hint('管理本插件的独立助手。这里只选择编辑对象；实际使用请在 DSH 新会话模式菜单选择。不会更改宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'此宿主没有已验证的切页保护。离开前请手动保存。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
-    refs.status=el('div','fe-status');refs.status.setAttribute('role','status');refs.status.setAttribute('aria-live','polite');body.append(refs.status)
+    if(!intro.firstChild)intro.append(el('h2','','Fusion 助手设置'),hint('管理本插件的独立助手。这里只选择编辑对象；实际使用请在 DSH 新会话模式菜单选择。不会更改宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'此宿主没有已验证的切页保护。离开前请手动保存。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
+    refs.status=status
     const toolbar=el('div','fe-row');toolbar.append(button('重读列表与宿主目录',refresh,{id:'refresh'}))
     if(refreshNeeded)toolbar.append(hint('先重读以确认已保存状态，再进行新的写入。','fe-warn'))
     body.append(toolbar)
-    if(lastReceipt){
-      const display={committed:'已提交；当前内容须另行核对',notApplied:'已确认未应用',pending:'在途',notFound:'未找到证据，不等于没写入',unknown:'不能确定',expired:'已超出核验期限'}
-      const row=section('操作收据');row.dataset.fusion='receipt'
-      row.append(hint((lastReceipt.durabilityBlocked?'宿主拒绝可靠持久写入；没有使用降级写法。 ':'')+lastReceipt.operationId+' · '+(display[lastReceipt.state]||display.unknown)+'。重读只会查询，不会再次提交。'))
-      if(lastReceipt.checked&&lastReceipt.state!=='pending')row.append(button('结束核对，保留草稿',()=>ask('结束本次核对？','不会再次发送、丢弃草稿或把未知结果记成成功。请先检查现有助手，以免重复新建。',()=>{lastReceipt=null;refreshNeeded=false;setStatus('已结束核对，没有发送写入。');render()}),{id:'ack-receipt'}))
-      body.append(row)
+    body.prepend(promptGuide())
+    if(lastReceipt)body.append(receiptPanel(lastReceipt,true))
+    else{
+      const toggle=button(lookupOpen?'收起已有收据查询':'按操作编号查已有收据',()=>{
+        lookupOpen=!lookupOpen;lookupReceipt=null;lookupText='';render()
+        focusKey({id:lookupOpen?'receipt-input':'open-receipt-lookup'})
+      },{id:'open-receipt-lookup'})
+      toggle.setAttribute('aria-expanded',String(lookupOpen));toolbar.append(toggle)
+      if(lookupOpen){
+        const box=section('查询已有收据'),submit=button('按编号只读核对',lookup,{id:'lookup-receipt',disabled:!validOperationNumber(lookupText.trim())})
+        const wrap=field('操作编号',lookupText,v=>{
+          lookupText=v;submit.disabled=!validOperationNumber(v.trim())
+          if(lookupReceipt&&v.trim()!==lookupReceipt.operationId){lookupReceipt=null;render()}
+        },{id:'receipt-input'})
+        const input=wrap.querySelector('input');input.maxLength=64;input.spellcheck=false
+        input.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229&&!submit.disabled){ev.preventDefault();lookup()}})
+        box.append(wrap,submit,hint('输入之前保留的完整操作编号。只查询这一笔的服务器记录；过期或未找到不等于没有写入。'))
+        body.append(box)
+        if(lookupReceipt)body.append(receiptPanel(lookupReceipt,false))
+      }
     }
     if(confirmation){
       const box=el('section','fe-confirm');box.tabIndex=-1;refs.confirm=box
@@ -585,7 +771,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       },{id:'confirm',primary:true,allowConfirm:true})
       row.append(refs.cancel,accept)
       box.addEventListener('keydown',ev=>{
-        if(ev.isComposing||ev.ctrlKey||ev.altKey||ev.metaKey)return
+        if(ev.isComposing||ev.keyCode===229||ev.ctrlKey||ev.altKey||ev.metaKey)return
         if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();cancelConfirm()}
         if(ev.key==='Tab'){ev.preventDefault();ev.stopPropagation();(doc.activeElement===refs.cancel?accept:refs.cancel).focus()}
       })
@@ -623,7 +809,14 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
        field('描述',c.description,v=>changeDraft({description:v}),{id:'description',multiline:true,max:4096,get:()=>e.value.description}),
        selectField('风格预设',c.style,catalog?.styles||[],v=>changeDraft({style:v},true),'style'),
        hint((style(c.style)?.description||'本机无法读取风格说明')+'。风格为原创工作偏好，不是相应产品的官方或私密系统提示。'),
-       selectField('基础模式',c.baseMode,catalog?.baseModes||[],v=>{if(v!==c.baseMode)changeDraft({baseMode:v,overrides:{}},true)},'base'),
+       selectField('提示词模式',c.promptMode,(catalog?.promptModes||[]).filter(id=>own(PROMPT_MODE,id)).map(id=>({id,label:PROMPT_MODE[id]})),v=>changeDraft({promptMode:v},true),'prompt-mode'),
+       hint(PROMPT_HELP[c.promptMode]||'不可用。'))
+      // Previously saved text and history snippets must not appear just by switching assistants.
+      if(!c.prompt||editPrivate){
+        edit.append(field('个人偏好提示词（勿填写凭据或机密）',c.prompt,v=>{editPrivate=true;changeDraft({prompt:v})},{id:'prompt',multiline:true,prompt:true,max:65536,get:()=>e.value.prompt}))
+        refs.hidePrompt=button('隐藏偏好文字',()=>{editPrivate=false;effectiveOpen=false;render();focusKey({id:'edit-prompt'})},{id:'hide-prompt'});edit.append(refs.hidePrompt)
+      }else edit.append(button('显示并编辑个人偏好',()=>{editPrivate=true;render();focusKey({id:'prompt'})},{id:'edit-prompt'}))
+      edit.append(selectField('基础模式',c.baseMode,catalog?.baseModes||[],v=>{if(v!==c.baseMode)changeDraft({baseMode:v,overrides:{}},true)},'base'),
        hint('切换基础模式时重置开关覆盖项，必须保存后才写入。'),
        el('h3','','基础模式插件'))
       const rows=base(c.baseMode)?.rows
@@ -640,10 +833,6 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
         if(invalid.length){edit.append(hint('有 '+invalid.length+' 项旧开关不适用于当前宿主。仅可主动清除这些覆盖，不可启用受保护插件。','fe-warn'),
           button('清除不可用的覆盖项',()=>changeDraft({overrides:Object.fromEntries(Object.entries(c.overrides).filter(([id])=>!invalid.includes(id)))},true),{id:'clear-invalid'}))}
       }
-      edit.append(selectField('提示词模式',c.promptMode,(catalog?.promptModes||[]).filter(id=>own(PROMPT_MODE,id)).map(id=>({id,label:PROMPT_MODE[id]})),v=>changeDraft({promptMode:v},true),'prompt-mode'),
-        hint(PROMPT_HELP[c.promptMode]||'不可用。'),
-        field('个人偏好提示词（勿填写凭据或机密）',c.prompt,v=>changeDraft({prompt:v}),{id:'prompt',multiline:true,prompt:true,max:65536,get:()=>e.value.prompt}),
-        hint('文字作为个人偏好保存；不会执行代码、修改宿主权限或完整系统提示。默认模式仍保留输入。'))
       const actions=el('div','fe-row')
       refs.save=button('保存配置',doSave,{id:'save',primary:true})
       refs.discard=button('放弃草稿并重读',discard,{id:'discard'})
@@ -664,7 +853,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
         edit.append(el('h3','','保存历史'),hint('最多保留 '+(catalog?.historyLimit||30)+' 条；点击查看完整配置，然后明确确认恢复。'))
         const hist=el('div','fe-history')
         for(const h of e.detail.history){
-          const t='第 '+h.n+' 版 · '+h.by+' · '+h.at+' · '+h.bytes+' 字节'+(h.preview?' · '+h.preview:'')
+          const t='第 '+h.n+' 版 · '+h.by+' · '+h.at+' · '+h.bytes+' 字节'
           hist.append(button(t,()=>getHistory(h.n),{id:'history-'+h.n}))
         }
         if(!e.detail.history.length)hist.append(hint('没有历史记录。'))
@@ -682,7 +871,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
           refs.previewArea.append(b,button('关闭预览',()=>{preview=null;render()},{id:'close-preview'}));edit.append(refs.previewArea)
         }
       }
-    }else edit.append(hint('未读取此助手。可重读列表与宿主目录。'))
+    }else if(!s&&selected!=='fusion')edit.append(hint('原编辑对象不在列表（ID：'+selected+'）。不会替你选择其他助手。','fe-warn'))
+    else edit.append(hint('未读取此助手。可重读列表与宿主目录。'))
     grid.append(list,edit);body.append(grid)
     const create=section('新建或导入独立助手')
     create.append(hint('新助手拥有独立身份和保存历史，不改动旧 Fusion 或其他助手。'),
@@ -699,9 +889,9 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     updateIndicators();updateFilter()
     if(confirmation&&!busy){refs.cancel?.focus({preventScroll:false})}
     else if(!busy&&pendingFocus&&(hadEditorFocus||focusBefore===doc.body||focusBefore===doc.documentElement)){
-      if(!focusKey(pendingFocus))focusKey({id:'assistant-'+selected})||focusKey({id:'assistant-filter'})
+      if(!focusKey(pendingFocus))focusKey({id:lastReceipt?'refresh':'assistant-'+selected})||focusKey({id:'assistant-filter'})
       pendingFocus=null
-    }
+    }else if(!busy)pendingFocus=null
   }
   render()
   const ready=refresh()
@@ -712,7 +902,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     destroy({force=false}={}){
       if(!alive)return true
       if(!force&&!canLeave()){setStatus('请先完成操作、重读，或保存／主动放弃所有草稿（包括新建输入）后再离页。',true);return false}
-      alive=false;removeLeaveGuard?.();diskComparison=null;compareRef=null;createDraft=newDraft();win?.removeEventListener('beforeunload',beforeUnload);entries.clear();shell.remove();return true
+      alive=false;removeLeaveGuard?.();diskComparison=null;compareRef=null;lastReceipt=lookupReceipt=null;lookupText='';createDraft=newDraft();win?.removeEventListener('beforeunload',beforeUnload);entries.clear();shell.remove();return true
     }
   }
 }

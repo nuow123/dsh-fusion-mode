@@ -73,6 +73,12 @@ try{
  const cookie=signed.headers['set-cookie']?.map(x=>x.split(';')[0]).join('; ');assert(cookie)
  const own={cookie,origin:base}
  const good=await direct(uri,{data:post,headers:own});eq('ownerDataStatus',good.status,200);eq('sixBases',JSON.parse(good.body).data.baseModes.length,6)
+ // Exercise the newly documented lookup through the real token-authenticated owner route.
+ const catalog=JSON.parse(good.body).data
+ eq('hostPathStyle',catalog.hostPathStyle,process.platform==='win32'?'windows':'posix')
+ const {STYLE_PRESETS}=await import('./node_modules/@local/dsh-fusion-mode/backend/styles.mjs')
+ eq('publicStyleIdsAndExactText',catalog.styles.length===4&&catalog.styles.every(s=>Object.hasOwn(STYLE_PRESETS,s.id)&&s.text===STYLE_PRESETS[s.id].text),true)
+ eq('resolvedHomePresentInCatalog',good.body.includes(JSON.stringify(process.env.USERPROFILE).slice(1,-1)),false)
  const resource=await direct(css,{method:'GET',headers:own});eq('ownerCSSStatus',resource.status,200);eq('staticCSSIsExact',resource.body,fs.readFileSync(path.join(dir,'frontend/editor.css'),'utf8'));checks.staticCSSIsExact=true
  eq('cssMIME',resource.headers['content-type'],'text/css; charset=utf-8');eq('nosniff',resource.headers['x-content-type-options'],'nosniff')
  eq('unauthorizedReturnedStaticCSS',(await direct(css,{method:'GET'})).body===resource.body,false)

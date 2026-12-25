@@ -1,4 +1,4 @@
-// Native exact packages, installed 1.3.0->2.0.0 tarballs, synthetic home/profile.
+// Native exact packages, installed 1.3.0->2.1.0 tarballs, synthetic home/profile.
 // This partial real-host integration checks declaration and scoped assembly;
 // full web/agent lifecycle and browser settings remain independent acceptance.
 import assert from 'node:assert/strict'
@@ -25,7 +25,7 @@ const name='@local/dsh-fusion-mode', installAnchor=path.resolve('node_modules/@d
 const installed=path.join(profile,'node_modules',name)
 const mf=JSON.parse(fs.readFileSync(path.join(installed,'package.json'),'utf8'))
 assert.equal(mf.engines.dsh,v)
-assert.equal(mf.version,phase==='old'?'1.3.0':'2.0.0')
+assert.equal(mf.version,phase==='old'?'1.3.0':'2.1.0')
 assert.equal(boot.evaluatePluginCompatibility(mf,{},v),undefined)
 for(const other of ['0.3.0-rc.4','0.3.0-rc.5','0.4.0-alpha.1'].filter(x=>x!==v)){
   const refusal=boot.evaluatePluginCompatibility(mf,{},other);assert(refusal&&!refusal.exempted)

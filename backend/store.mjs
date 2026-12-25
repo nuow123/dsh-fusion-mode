@@ -410,7 +410,8 @@ function bump(rec,config,by,deleted=rec.deleted) {
   const n=rec.generation+1, at=now()
   return {...rec,deleted,updatedAt:at,generation:n,config,history:[...rec.history.slice(-(HISTORY_MAX-1)),{n,at,by,config}]}
 }
-function historySummary(h){return {n:h.n,at:h.at,by:h.by,bytes:Buffer.byteLength(h.config.prompt),preview:h.config.prompt.split('\n').find(l=>l.trim())?.trim().slice(0,80)??''}}
+// Compatibility key stays present; reading a history summary never transfers private excerpts.
+function historySummary(h){return {n:h.n,at:h.at,by:h.by,bytes:Buffer.byteLength(h.config.prompt),preview:''}}
 function availability(config,bases) {
   try {checkCompatible(config,bases);return {available:true}}
   catch(e){return {available:false,unavailableReason:e.code??'unavailable'}}
@@ -493,7 +494,7 @@ export function createStore({root,catalog}) {
     if(!actions.includes(action))fail('invalidAction','Unknown Fusion action.')
     switch(action){
       case 'operationStatus':keys(p,['operationId']);return opStatus(root,p.operationId)
-      case 'catalog': keys(p,[]); return {baseModes:copy(bases),styles:Object.values(STYLE_PRESETS).map(({id,label,description})=>({id,label,description})),promptModes:[...MODES],historyLimit:HISTORY_MAX}
+      case 'catalog': keys(p,[]); return {baseModes:copy(bases),hostPathStyle:process.platform==='win32'?'windows':'posix',styles:Object.values(STYLE_PRESETS).map(({id,label,description,text})=>({id,label,description,text})),promptModes:[...MODES],historyLimit:HISTORY_MAX}
       case 'list': keys(p,[]); return observeList?observeList():list()
       case 'get': keys(p,['id']);return get(p.id)
       case 'create': keys(p,['config']);return perform(tx=>{
