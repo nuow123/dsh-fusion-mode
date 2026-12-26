@@ -1,4 +1,4 @@
-# DSH 融合助手 2.1.0
+# DSH 融合助手 2.1.1
 
 为 DeepSeek DSH 提供独立的本地助手偏好、原生设置与模式选择器集成。项目采用 MIT 许可证；既有 DeepSeek 和 BOWLUNA 材料保留各自的 MIT 声明，来源与改编范围见 [NOTICE.md](NOTICE.md)。本项目不是 DeepSeek、OpenAI 或 Anthropic 官方插件，也不提供模型账号或密钥。
 
@@ -6,11 +6,15 @@
 
 | 宿主 | 本地包文件 | npm 包 |
 | --- | --- | --- |
-| Harness 0.3.0-rc.4 | `dsh-fusion-mode-2.1.0-0.3.0-rc.4.tgz` | 不适用 |
-| Harness 0.3.0-rc.5 | `dsh-fusion-mode-2.1.0-0.3.0-rc.5.tgz` | 不适用 |
-| Desktop 0.4.0-alpha.1 (Windows) | `dsh-fusion-mode-2.1.0-0.4.0-alpha.1.tgz` | `dsh-fusion-mode@2.1.0`，仅 Desktop 专用 |
+| Harness 0.3.0-rc.4 | `dsh-fusion-mode-2.1.1-0.3.0-rc.4.tgz` | 不适用 |
+| Harness 0.3.0-rc.5 | `dsh-fusion-mode-2.1.1-0.3.0-rc.5.tgz` | 不适用 |
+| Desktop 0.4.0-alpha.1 (Windows) | `dsh-fusion-mode-2.1.1-0.4.0-alpha.1.tgz` | `dsh-fusion-mode@2.1.1`，仅 Desktop 专用 |
 
-本地三包身份均为 `@local/dsh-fusion-mode`，精确 `engines.dsh` 限制保持不变。npm 专用 tgz 使用 `dsh-fusion-mode` 不带私有标记，也保持 Desktop 精确引擎限制。两种身份共享原有 Fusion preset ID、API 路径及助手资料目录，必须二选一，禁止同时启用或安装。三个本地包的下载入口是 [GitHub v2.1.0 Release](https://github.com/nuow123/dsh-fusion-mode/releases/tag/v2.1.0)，请使用该 Release 附件清单核验。仓库根目录的 `SHA256SUMS.txt` 同时记录三份本地包和一份 npm 候选；npm 是否已上架须以官方 registry 的版本记录为准。
+本地三包身份均为 `@local/dsh-fusion-mode`，精确 `engines.dsh` 限制保持不变。npm 专用 tgz 使用 `dsh-fusion-mode` 不带私有标记，也保持 Desktop 精确引擎限制。两种身份共享原有 Fusion preset ID、API 路径及助手资料目录，必须二选一，禁止同时启用或安装。三个本地包的下载入口是 [GitHub v2.1.1 Release](https://github.com/nuow123/dsh-fusion-mode/releases/tag/v2.1.1)，请使用该 Release 附件清单核验。仓库根目录的 `SHA256SUMS.txt` 同时记录三份本地包和一份 npm 候选；npm 是否已上架须以官方 registry 的版本记录为准。
+
+## 2.1.1 风格更新
+
+扩展 Codex 和 Claude Code 两套中文工程偏好，适配 DSH 工具权限与计划模式。融合和自定义风格保持不变。选择替换时仍只使用个人提示词作为插件前缀。
 
 ## 2.1.0 有什么变化
 

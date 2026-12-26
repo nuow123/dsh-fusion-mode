@@ -30,7 +30,7 @@ def bundle(v):
     must(not re.search(r'(?m)^\s*(?:import|export)\s',body),'frontend must be self-contained')
     wrap=(HERE/'host/client-wrapper.js').read_text(encoding='utf8')
     must(wrap.count('/*__FUSION_EDITOR_BODY__*/')==1,'wrapper marker')
-    manifest={'name':'@local/dsh-fusion-mode','version':'2.1.0','private':True,'type':'module',
+    manifest={'name':'@local/dsh-fusion-mode','version':'2.1.1','private':True,'type':'module',
       'license':'MIT','main':'./index.mjs','exports':{'.':'./index.mjs','./legacy':'./fusion-persona.mjs',
         './assistant-persona':'./host/assistant-persona.mjs','./client':'./client.js','./package.json':'./package.json'},
       'engines':{'dsh':v,'node':'>=20'},'dsh':{'bundle':{'patch':'./cordis.patch.yml'},

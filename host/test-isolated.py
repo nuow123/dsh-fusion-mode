@@ -28,7 +28,7 @@ def main():
         assert run([node,'--version'],env,rt).strip()==b'v24.22.3'
         run([node,*flags,'--input-type=module','-e',"import {initProfile} from '@deepseek-ai/dsh-app-boot'; initProfile(process.argv[1],['@deepseek-ai/dsh-web-app','@local/dsh-fusion-mode'])",r/'profile'],env,rt)
         results=[]
-        for phase,source,ver in [('old',a.old_packages,'1.3.0'),('new',a.packages,'2.1.0')]:
+        for phase,source,ver in [('old',a.old_packages,'1.3.0'),('new',a.packages,'2.1.1')]:
             f=source/f'dsh-fusion-mode-{ver}-{v}.tgz'
             target=r/(phase+'.tgz');shutil.copyfile(f,target)
             run([node,npm,'install','--offline','--ignore-scripts','--no-audit','--no-fund','--no-bin-links',target],env,r/'profile')
