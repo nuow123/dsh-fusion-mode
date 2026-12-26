@@ -11,7 +11,7 @@ const installAnchor=path.resolve('node_modules/@deepseek-ai/dsh/package.json')
 const context={dir:prof,profile:'fusion-integration-fixture',installAnchor,cwd:d}
 const opt={command:process.execPath,args:[pnpm],execution:'cli',lockWaitMs:12000,outputBytes:8000}
 const reports=[]
-for(const [phase,file,version] of [['old',oldFile,'1.3.0'],['new',newFile,'2.1.1']]){
+for(const [phase,file,version] of [['old',oldFile,'1.3.0'],['new',newFile,'2.1.2']]){
  const r=await runPluginCommand(context,['add','--offline','--ignore-scripts','--store-dir',path.join(d,'pnpm-store'),file],opt)
  reports.push({phase,exit:r.exitCode});if(r.exitCode!==0)throw Error('official package manager '+phase+' exit '+r.exitCode+' '+String(r.logPath))
  const mf=JSON.parse(fs.readFileSync(path.join(prof,'package.json'))),installed=JSON.parse(fs.readFileSync(path.join(prof,'node_modules/@local/dsh-fusion-mode/package.json')))

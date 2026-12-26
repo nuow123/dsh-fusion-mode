@@ -22,7 +22,7 @@ def payload(bundle,v):
             files[rel]=p.read_bytes()
     must(REQUIRED==set(files),'unexpected or missing payload: '+str(REQUIRED.symmetric_difference(set(files))))
     m=json.loads(files['package.json'])
-    must(m.get('name')=='@local/dsh-fusion-mode' and m.get('version')=='2.1.1' and m.get('private') is True,'not Fusion 2.1 identity')
+    must(m.get('name')=='@local/dsh-fusion-mode' and m.get('version')=='2.1.2' and m.get('private') is True,'not Fusion 2.1 identity')
     must(m.get('engines',{}).get('dsh')==v,'exact engines.dsh pin required')
     must(m.get('dsh',{}).get('bundle',{}).get('patch')=='./cordis.patch.yml','invalid patch entry')
     must(not m.get('scripts',{}),'no package runtime scripts')
@@ -49,7 +49,7 @@ def main():
         for v in SUPPORTED:
             first=payload(a.bundles/v,v);data=package(first)
             must(data==package(first),'non-deterministic packaging')
-            outputs['dsh-fusion-mode-2.1.1-'+v+'.tgz']=data
+            outputs['dsh-fusion-mode-2.1.2-'+v+'.tgz']=data
         a.output.mkdir(parents=True,exist_ok=False)
         hashes=[]
         for n,b in outputs.items():
