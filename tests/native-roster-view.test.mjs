@@ -52,3 +52,14 @@ test("ambiguous active blank never fans out; view-only failure cannot retry an a
   const f=rig({extraMain:true});await f.send("import");f.pending[0](list({id:"x"}));await wait();assert.deepEqual(f.faces,[undefined]);
   const g=rig({failStore:true});await g.send("import");g.pending[0](list({id:"x"}));await wait();assert.equal(g.requests.length,1);assert.equal(g.invalid(),0);
 });
+
+test("an absent or incomplete native Settings slot does not register a substitute or contact the backend",()=>{
+  for(const slots of [undefined,{}, {register() {assert.fail("unexpected registration")}}, {inject(){assert.fail("unexpected injection")}}]){
+    let called=0
+    const ctx={get:()=>slots}
+    const window={__ModuleLoader__:{load:r=>r.factory(()=>({})).apply(ctx)}}
+    vm.runInNewContext(src.replace(macro,"function mountFusionEditor(){throw Error('should not mount')}"),
+      {window,fetch:()=>{called++}})
+    assert.equal(called,0)
+  }
+})

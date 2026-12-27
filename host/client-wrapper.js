@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     }
     const writes=new Set(["create","update","copy","delete","restore","import"])
     const nativePresetModule="@deepseek-ai/dsh-client-ui-agent-preset"
-    // Optional, version-pinned visual invalidation for an acknowledged write in THIS client.
+    // Optional, capability-checked visual invalidation for an acknowledged write in THIS client.
     // Never invoke seat.load(): in these releases it can consume a staged pick and select a session.
     // Copy only the authoritative public menu option fields into the native view store.
     function rosterNotifier(ctx,slots){
@@ -90,8 +90,8 @@ window.__ModuleLoader__.load({
       }
     }
     function apply(ctx){
-      const slots=ctx.get("slots")
-      if(!slots)return
+      const slots=ctx?.get?.("slots")
+      if(typeof slots?.inject!=="function"||typeof slots?.register!=="function")return
       const FusionSettings=settingsWith(rosterNotifier(ctx,slots))
       slots.inject("settings.section",()=>slots.register({
         name:"settings.section",id:"fusion-assistants-v2",order:21,label:()=>"融合助手"

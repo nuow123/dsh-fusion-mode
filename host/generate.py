@@ -1,4 +1,4 @@
-"""Generate exact host bundles, verifying old and new API pins. No installs or publish."""
+"""Build one portable bundle. The published host samples are exact build-time references, not runtime version pins."""
 import argparse, hashlib, json, pathlib, re, sys
 P=pathlib.Path
 HERE=P(__file__).resolve().parents[1]
@@ -6,37 +6,51 @@ from importlib.util import spec_from_file_location,module_from_spec
 spec=spec_from_file_location('fusion_baseline_compat',HERE/'baseline/compat.py')
 compat=module_from_spec(spec);spec.loader.exec_module(compat)
 VERSIONS=('0.3.0-rc.4','0.3.0-rc.5','0.4.0-alpha.1')
+RANGE='>=0.3.0-rc.4 <0.5.0-0'
+CRITICAL=('dsh-client-connection','dsh-host-webserver','dsh-agent-preset-registry','dsh-system-prompt',
+          'dsh-scope','cordis-plugin-include','cordis-plugin-loader')
+SCOPE_SHA='2829df71d76e08941457d4dd173eac60783e55354921137c8b75e8b5c0d2ecca'
 PINS=json.loads((HERE/'host/pins.json').read_bytes())
 FILES=('index.mjs','backend/store.mjs','backend/styles.mjs','backend/atomic.mjs','frontend/client.js','frontend/editor.css',
-       'fusion-persona.mjs','persona.zh.txt','host/adapter.mjs','host/assistant-persona.mjs',
+       'fusion-persona.mjs','persona.zh.txt','host/adapter.mjs','host/assistant-persona.mjs','host/compat.mjs',
        'NOTICE.md','LICENSE','LICENSE-BOWLUNA','LICENSE-upstream','README.zh.md')
 def must(ok,e):
     if not ok:raise ValueError(e)
 def j(x):return (json.dumps(x,ensure_ascii=False,sort_keys=True,indent=2)+'\n').encode()
+def boundary(v):
+    return {p+'/lib/index.js':(SCOPE_SHA if p=='dsh-scope' else PINS[v][p+'/lib/index.js']) for p in CRITICAL}
+def target():
+    profiles=[]
+    for v in VERSIONS:
+        item=boundary(v)
+        if item not in profiles:profiles.append(item)
+    # Desktop rc.1 changes only the loader's relative import extension helpers.
+    profiles.append({**boundary('0.4.0-alpha.1'),'cordis-plugin-loader/lib/index.js':'cd24cd9c418f03949d26b3671d999855eab731ecc35bfdd2cccdb0cf3eae1434'})
+    return {'schema':1,'range':RANGE,'boundaryProfiles':profiles}
 def verified(v,read):
+    must(hashlib.sha256(read('dsh-scope/lib/index.js')).hexdigest()==SCOPE_SHA,'scope identity drift')
     for key,sha in PINS[v].items():
         data=read(key)
         must(hashlib.sha256(data).hexdigest()==sha,f'interface drift {v} {key}')
     # Exact baseline pins, including package versions and official Standard patch.
     compat.get_verified(v,read)
-def bundle(v):
-    legacy=(HERE/'baseline/bundles'/v/'cordis.patch.yml').read_text(encoding='utf8')
-    must(legacy.count("name: '@local/dsh-fusion-mode'")==1,'unexpected legacy row')
-    patch=legacy.replace("name: '@local/dsh-fusion-mode'","name: '@local/dsh-fusion-mode/legacy'").rstrip()+'\n'
-    patch+="- insert:\n    - id: fusion-editor\n      name: '@local/dsh-fusion-mode'\n"
+def bundle(v=None):
+    # Compatibility with old build invocations. Every known sample gets exactly the same files.
+    must(v is None or v in VERSIONS,'unknown verification sample')
+    patch="- insert:\n    - id: fusion-editor\n      name: '@local/dsh-fusion-mode'\n"
     src=(HERE/'frontend/client.js').read_text(encoding='utf8')
     must(len(re.findall(r'(?m)^export\s+function\s+mountFusionEditor\s*\(',src))==1,'frontend export contract')
     body=re.sub(r'(?m)^export\s+function\s+mountFusionEditor\s*\(','function mountFusionEditor(',src,count=1)
     must(not re.search(r'(?m)^\s*(?:import|export)\s',body),'frontend must be self-contained')
     wrap=(HERE/'host/client-wrapper.js').read_text(encoding='utf8')
     must(wrap.count('/*__FUSION_EDITOR_BODY__*/')==1,'wrapper marker')
-    manifest={'name':'@local/dsh-fusion-mode','version':'2.1.2','private':True,'type':'module',
+    manifest={'name':'@local/dsh-fusion-mode','version':'2.2.0','private':True,'type':'module',
       'license':'MIT','main':'./index.mjs','exports':{'.':'./index.mjs','./legacy':'./fusion-persona.mjs',
         './assistant-persona':'./host/assistant-persona.mjs','./client':'./client.js','./package.json':'./package.json'},
-      'engines':{'dsh':v,'node':'>=20'},'dsh':{'bundle':{'patch':'./cordis.patch.yml'},
+      'engines':{'dsh':RANGE,'node':'^24.22.3 || >=26.13.1'},'dsh':{'bundle':{'patch':'./cordis.patch.yml'},
          'client':{'platform':'web','inject':['@deepseek-ai/dsh-client-ui-settings','@deepseek-ai/dsh-client-ui-react']}}}
     out={f:(HERE/f).read_bytes() for f in FILES}
-    out.update({'package.json':j(manifest),'cordis.patch.yml':patch.encode(),'host/target.json':j({'version':v,'pins':PINS[v]}),
+    out.update({'package.json':j(manifest),'cordis.patch.yml':patch.encode(),'host/target.json':j(target()),
                 'client.js':wrap.replace('/*__FUSION_EDITOR_BODY__*/',body).encode()})
     return out
 def main():
@@ -63,7 +77,7 @@ def main():
                     with p.open('xb') as fp:fp.write(data)
             must({p.relative_to(dest).as_posix() for p in dest.rglob('*') if p.is_file()}==set(payload),'bundle payload mismatch')
             for f,data in payload.items():must((dest/f).read_bytes()==data,'bundle drift '+f)
-            print('OK exact host and bundle',v,len(payload))
+            print('OK verified host sample and portable bundle',v,len(payload))
     finally:
         if ar:ar.f.close()
 if __name__=='__main__':

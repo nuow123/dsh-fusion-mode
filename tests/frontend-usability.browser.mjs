@@ -129,7 +129,7 @@ try{
  await conn.call('Emulation.setEmulatedMedia',{features:[]})
 
 
- await ck('show-preset');check('native settings shows complete package-owned Fusion template',await textAt(q('preset-full')).then(s=>s.includes('{{model}}')&&s.includes('交付前逐项核对原请求')))
+ await ck('show-preset');check('native settings shows complete package-owned Fusion template',await textAt(q('preset-full')).then(s=>s===fs.readFileSync(path.join(here,'persona.zh.txt'),'utf8').trim()))
  await ck('prompt-guide')
  check('clean section navigation not intercepted',!!(await click(nav),await visible('#other')));await click(fusionNav);await idle()
  await input('create-name','not on disk');await click(fusionNav);check('current native navigation item stays safe without extra dialog',!(await visible('[role=alertdialog]'))&&await val('create-name')==='not on disk')

@@ -1,8 +1,12 @@
-"""Deterministically package adapter-generated exact Fusion bundles (no installs/publish)."""
+"""Deterministically package one verified portable Fusion bundle (no installs/publish)."""
 import argparse, gzip, hashlib, io, json, os, pathlib, tarfile
 HERE=pathlib.Path(__file__).resolve().parent
-SUPPORTED=('0.3.0-rc.4','0.3.0-rc.5','0.4.0-alpha.1')
-REQUIRED={'package.json','cordis.patch.yml','backend/store.mjs','backend/styles.mjs','backend/atomic.mjs','frontend/client.js','frontend/editor.css','fusion-persona.mjs','persona.zh.txt','NOTICE.md','LICENSE-BOWLUNA','LICENSE-upstream','LICENSE','index.mjs','client.js','host/adapter.mjs','host/assistant-persona.mjs','host/target.json','README.zh.md'}
+from importlib.util import spec_from_file_location,module_from_spec
+spec=spec_from_file_location('fusion_gen',HERE/'host/generate.py');gen=module_from_spec(spec);spec.loader.exec_module(gen)
+SUPPORTED=gen.VERSIONS
+LOCAL_NAME='@local/dsh-fusion-mode'
+LOCAL_TGZ='dsh-fusion-mode-2.2.0-local.tgz'
+REQUIRED={'package.json','cordis.patch.yml','backend/store.mjs','backend/styles.mjs','backend/atomic.mjs','frontend/client.js','frontend/editor.css','fusion-persona.mjs','persona.zh.txt','NOTICE.md','LICENSE-BOWLUNA','LICENSE-upstream','LICENSE','index.mjs','client.js','host/adapter.mjs','host/assistant-persona.mjs','host/compat.mjs','host/target.json','README.zh.md'}
 def must(cond,message):
     if not cond: raise ValueError(message)
 def plain(p):
@@ -22,12 +26,13 @@ def payload(bundle,v):
             files[rel]=p.read_bytes()
     must(REQUIRED==set(files),'unexpected or missing payload: '+str(REQUIRED.symmetric_difference(set(files))))
     m=json.loads(files['package.json'])
-    must(m.get('name')=='@local/dsh-fusion-mode' and m.get('version')=='2.1.2' and m.get('private') is True,'not Fusion 2.1 identity')
-    must(m.get('engines',{}).get('dsh')==v,'exact engines.dsh pin required')
+    must(m.get('name')==LOCAL_NAME and m.get('version')=='2.2.0' and m.get('private') is True,'invalid 2.2.0 local identity')
+    must(v in SUPPORTED and m.get('engines')=={'dsh':gen.RANGE,'node':'^24.22.3 || >=26.13.1'},'incompatible candidate engines')
     must(m.get('dsh',{}).get('bundle',{}).get('patch')=='./cordis.patch.yml','invalid patch entry')
     must(not m.get('scripts',{}),'no package runtime scripts')
     must(m.get('exports',{}).get('./client')=='./client.js' and m.get('exports',{}).get('./legacy')=='./fusion-persona.mjs','incorrect client/legacy exports')
-    must(json.loads(files['host/target.json']).get('version')==v,'target pins mismatch')
+    must(json.loads(files['host/target.json'])==gen.target(),'invalid whole-profile boundary digests')
+    must(files==gen.bundle(v),'bundle differs from reviewed 2.2.0 source')
     return files
 def package(files):
     raw=io.BytesIO()
@@ -45,11 +50,10 @@ def package(files):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--bundles',type=pathlib.Path,default=HERE/'bundles');p.add_argument('--output',required=True,type=pathlib.Path);a=p.parse_args()
     try:
-        outputs={}
-        for v in SUPPORTED:
-            first=payload(a.bundles/v,v);data=package(first)
-            must(data==package(first),'non-deterministic packaging')
-            outputs['dsh-fusion-mode-2.1.2-'+v+'.tgz']=data
+        samples=[payload(a.bundles/v,v) for v in SUPPORTED]
+        must(all(sample==samples[0] for sample in samples),'sample bundles diverged')
+        data=package(samples[0]);must(data==package(samples[0]),'non-deterministic packaging')
+        outputs={LOCAL_TGZ:data}
         a.output.mkdir(parents=True,exist_ok=False)
         hashes=[]
         for n,b in outputs.items():

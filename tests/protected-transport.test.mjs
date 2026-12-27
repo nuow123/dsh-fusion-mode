@@ -10,20 +10,13 @@ import {fileURLToPath} from 'node:url'
 import {Context} from '@deepseek-ai/cordis'
 import * as connection from '@deepseek-ai/dsh-client-connection'
 import {parseEntryYaml,stringifyEntryYaml} from '@deepseek-ai/cordis-plugin-include'
-import * as adapter from '@local/dsh-fusion-mode'
+import {nativeFixture} from './native-fixture.mjs'
 const root=path.dirname(fileURLToPath(import.meta.url)),require=createRequire(import.meta.url),v=path.basename(root)
 assert.equal(process.env.USERPROFILE,path.join(root,'home'))
 assert.equal(process.env.DSH_HOME,path.join(root,'dsh-home'))
-const dir=path.dirname(require.resolve('@local/dsh-fusion-mode/package.json')), ctx=new Context()
-const map=new Map()
-for(const id of ['chat','standard','cordis','ptc','minimal','fusion']){
- const yaml=id==='fusion'?path.join(dir,'cordis.patch.yml'):path.join(root,'node_modules','@deepseek-ai/dsh-web-app/presets',id+'.patch.yml')
- const cfg=parseEntryYaml(fs.readFileSync(yaml,'utf8')).flatMap(p=>p.insert||[]).find(r=>r.id==='preset-'+id).config
- map.set(id,{agentPreset:id,content:stringifyEntryYaml(cfg.plugins,{lineWidth:-1})})
-}
-ctx.provide('agentPresets',{readDocument:async id=>map.get(id)})
-ctx.provide('profileContext',{name:'A3-SYNTHETIC',dir:root})
-ctx.logger.exporter({levels:{default:0},export(){}})
+const dir=path.dirname(require.resolve('@local/dsh-fusion-mode/package.json'))
+const lab=await nativeFixture({bundle:dir,official:path.join(root,'node_modules/@deepseek-ai'),home:path.join(root,'home')})
+const {ctx}=lab
 const checks={}
 function eq(k,a,b){assert.deepEqual(a,b,k);checks[k]=a}
 const uri='/api/fusion-assistants-v2', css=uri+'/editor.css', cap=512*1024
@@ -41,10 +34,10 @@ function reqAt(base,relative,{method='POST',data,headers={},chunked=false}={}){
 const release=async p=>{const yes=await new Promise(resolve=>{const s=net.createConnection(p,'127.0.0.1');s.once('error',e=>{s.destroy();resolve(e.code==='ECONNREFUSED')});s.once('connect',()=>{s.destroy();resolve(false)})});eq('ownPortClosed',yes,true)}
 let port
 try{
- await ctx.plugin(connection);await ctx.plugin((await import('@deepseek-ai/dsh-credentials-local')).default,{path:path.join(root,'tmp','synthetic-auth.yaml'),watch:false})
+ await ctx.plugin((await import('@deepseek-ai/dsh-credentials-local')).default,{path:path.join(root,'tmp','synthetic-auth.yaml'),watch:false})
  await ctx.plugin(await import('@deepseek-ai/dsh-host-authentication-token'),{})
  await ctx.plugin((await import('@deepseek-ai/dsh-host-webserver')).default,{host:'127.0.0.1',port:0})
- await ctx.plugin(adapter)
+ await lab.start()
  const c=ctx.get('connection'), server=ctx.get('webServer');port=server.port
  const base='http://127.0.0.1:'+port, post=JSON.stringify({action:'catalog',payload:{}})
  const direct=(p,opts)=>reqAt(base,p,opts)
@@ -115,5 +108,5 @@ try{
  const frag={...slow,body:fragments}
  eq('boundedFragmentRejection',(await adapterImpl.readRequest(frag)).response.status,413);eq('fragmentReads',pulls,64);eq('fragmentCanceled',endedEarly,true)
  const afterwards=await direct(uri,{data:post,headers:own});eq('ordinaryReadAfterOverflow',JSON.parse(afterwards.body).ok,true)
-}finally{await ctx.fiber.dispose();if(port)await release(port)}
+}finally{await lab.close();if(port)await release(port)}
 fs.writeFileSync(path.join(root,'saved.json'),JSON.stringify({version:v,checks},null,2));console.log(JSON.stringify({version:v,checks}))

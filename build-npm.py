@@ -1,31 +1,30 @@
-"""Create Desktop-only npm staging files from a verified local Desktop bundle; never publish or install."""
-import argparse, json, pathlib, importlib.util
-HERE = pathlib.Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location('local_builder', HERE / 'build.py')
-builder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(builder)
-
+"""Stage the separate npm identity from a verified portable bundle. No network/install/publish."""
+import argparse,json,pathlib,importlib.util
+HERE=pathlib.Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location('fusion_builder',HERE/'build.py')
+builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
+def npm_payload(source):
+    name=builder.LOCAL_NAME.encode('ascii');other=b'dsh-fusion-mode'
+    files=dict(source)
+    # Only these literals are runtime package identities. Preserve arbitrary documents, licenses and user-visible text.
+    for rel,before,after in [('cordis.patch.yml',b"name: '"+name+b"'",b"name: '"+other+b"'"),
+                             ('host/adapter.mjs',b"const pkg='"+name+b"'",b"const pkg='"+other+b"'"),
+                             ('client.js',b'id:"'+name+b'"',b'id:"'+other+b'"')]:
+        if files[rel].count(before)!=1:raise ValueError('identity marker changed: '+rel)
+        files[rel]=files[rel].replace(before,after)
+    mf=json.loads(files['package.json'])
+    if mf.get('name')!=name.decode() or mf.pop('private',None) is not True:raise ValueError('not a private local candidate')
+    mf['name']=other.decode();mf['files']=sorted(set(files)-{'package.json'})
+    files['package.json']=builder.gen.j(mf)
+    return files
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--desktop-bundle', required=True, type=pathlib.Path)
-    parser.add_argument('--output', required=True, type=pathlib.Path)
-    args = parser.parse_args()
-    files = builder.payload(args.desktop_bundle, '0.4.0-alpha.1')
-    renamed = {k: b.replace(b'@local/dsh-fusion-mode', b'dsh-fusion-mode') for k,b in files.items()}
-    mf = json.loads(renamed['package.json'])
-    if mf.pop('private') is not True or mf['name'] != 'dsh-fusion-mode':
-        raise ValueError('invalid source identity')
-    mf['files'] = sorted(k for k in renamed if k != 'package.json')
-    renamed['package.json'] = (json.dumps(mf, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode()
-    rd = renamed['README.zh.md'].decode('utf8')
-    rd = rd.replace('私有。', '此 npm 包仅适配 Desktop 0.4.0-alpha.1。不得与同功能的 @local/dsh-fusion-mode 同时安装：两者共享 Fusion preset ID、助手数据位置与 API 路径。先切换 Standard、移除旧包、退出并重启宿主后再安装本包；回退按相反方向。Harness 请使用版本专用本地 tgz。')
-    rd = rd.replace('适用精确版本：Desktop 0.4.0-alpha.1 Windows；Harness 0.3.0-rc.4、0.3.0-rc.5。','本 npm 包只适用 Desktop 0.4.0-alpha.1 Windows。Harness 0.3.0-rc.4、0.3.0-rc.5 另有独立本地包。')
-    renamed['README.zh.md'] = rd.encode('utf8')
-    args.output.mkdir(parents=True, exist_ok=False)
-    for rel, data in renamed.items():
-        dest = args.output / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with dest.open('xb') as fp: fp.write(data)
-    print('Prepared verified Desktop npm source:', len(renamed), 'files; no publish or install.')
-
-if __name__ == '__main__': main()
+    a=argparse.ArgumentParser(description=__doc__)
+    a.add_argument('--bundle','--desktop-bundle',dest='bundle',required=True,type=pathlib.Path)
+    a.add_argument('--output',required=True,type=pathlib.Path)
+    o=a.parse_args();files=npm_payload(builder.payload(o.bundle,builder.SUPPORTED[-1]))
+    o.output.mkdir(parents=True,exist_ok=False)
+    for n,data in sorted(files.items()):
+        dest=o.output/n;dest.parent.mkdir(parents=True,exist_ok=True)
+        with dest.open('xb') as f:f.write(data)
+    print('Staged',len(files),'verified files for the independent npm identity; no install or publish.')
+if __name__=='__main__':main()

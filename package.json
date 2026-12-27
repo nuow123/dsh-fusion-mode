@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-fusion-mode",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,6 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

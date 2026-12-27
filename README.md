@@ -1,56 +1,31 @@
-# DSH 融合助手 2.1.2
+# DSH 融合助手 2.2.0
 
-为 DeepSeek DSH 提供独立的本地助手偏好、原生设置与模式选择器集成。项目采用 MIT 许可证；既有 DeepSeek 和 BOWLUNA 材料保留各自的 MIT 声明，来源与改编范围见 [NOTICE.md](NOTICE.md)。本项目不是 DeepSeek、OpenAI 或 Anthropic 官方插件，也不提供模型账号或密钥。
+2.2.0 的融合提示词不再注入模型名或指定宿主品牌，保留原有工程协作规则。插件把助手偏好接入 DSH 的原生设置与模式选择器，不提供模型、账号或 API 密钥。自有代码适用 MIT，第三方许可保持原样，见 NOTICE.md。
 
-## 选对包（精确版本，不可混装）
+## 选一个包，不要混装
 
-| 宿主 | 本地包文件 | npm 包 |
-| --- | --- | --- |
-| Harness 0.3.0-rc.4 | `dsh-fusion-mode-2.1.2-0.3.0-rc.4.tgz` | 不适用 |
-| Harness 0.3.0-rc.5 | `dsh-fusion-mode-2.1.2-0.3.0-rc.5.tgz` | 不适用 |
-| Desktop 0.4.0-alpha.1 (Windows) | `dsh-fusion-mode-2.1.2-0.4.0-alpha.1.tgz` | `dsh-fusion-mode@2.1.2`，仅 Desktop 专用 |
+| 现有身份 | 发布文件 |
+| --- | --- |
+| 本地包 `@local/dsh-fusion-mode`（private） | `dsh-fusion-mode-2.2.0-local.tgz` |
+| npm 身份 `dsh-fusion-mode` | `dsh-fusion-mode-2.2.0.tgz` |
 
-本地三包身份均为 `@local/dsh-fusion-mode`，精确 `engines.dsh` 限制保持不变。npm 专用 tgz 使用 `dsh-fusion-mode` 不带私有标记，也保持 Desktop 精确引擎限制。两种身份共享原有 Fusion preset ID、API 路径及助手资料目录，必须二选一，禁止同时启用或安装。三个本地包的下载入口是 [GitHub v2.1.2 Release](https://github.com/nuow123/dsh-fusion-mode/releases/tag/v2.1.2)，请使用该 Release 附件清单核验。仓库根目录的 `SHA256SUMS.txt` 同时记录三份本地包和一份 npm 候选；npm 是否已上架须以官方 registry 的版本记录为准。
+两份文件均覆盖四个已测 Windows 样本：Harness 0.3.0-rc.4、0.3.0-rc.5 和 Desktop 0.4.0-alpha.1、0.4.0-rc.1。二者仅因包身份及对应入口不同，并非宿主专包。使用 npm 来源时可输入 `dsh-fusion-mode@2.2.0`，离线安装时使用对应文件的绝对路径。两种身份沿用同一用户数据目录、Fusion 预设 ID 和 API 路径，不可在同一个 profile 混装。切换身份须先退出使用该模式的会话、正常移除旧身份并重启；不要改名或强行覆盖。
 
-## 2.1.2 完整语义适配
+## 已测范围与拒绝机制
 
-融合、Codex 风格和 Claude Code 风格现在共享项目核查、权限边界、验证与交付约定。Codex 风格侧重执行和验收，Claude Code 风格侧重探索、协作与克制修改，融合风格同时覆盖两者。三个宿主的旧「融合模式」默认前缀与设置中展示的融合正文一致。自定义风格使用简短基础偏好；个人文本追加或替换的行为不变。此次仅更新文字，不增加工具或权限。
+声明 `engines.dsh: >=0.3.0-rc.4 <0.5.0-0`，Node `^24.22.3 || >=26.13.1`。版本范围只负责初筛。插件从当前宿主的 Standard 生成 Fusion，保留原生工具、权限及上下文，仅替换 persona 行；每个独立助手保留各自偏好。连接、owner 身份检查、名册、提示词、隔离与加载器必须满足整组已验证的边界；不认识的组合或有效原生名册被改动时拒绝工作，保留数据。设置插槽缺失时不接替其他入口。未实测这四个样本以外的版本或 Node 26。不要改引擎声明、放宽审批或禁用宿主检查。
 
-## 2.1.0 有什么变化
+## 为什么不能承诺缓存命中
 
-- 写入的回执晚到时，按操作编号查询，再核对助手 ID 与提交修订号，不按名字猜测，也不重新提交。暂时查不到不代表没写入。
-- 在 **设置 → 融合助手 → 提示词管理 → 查看提示词位置与内容** 复制宿主侧路径模板，浏览四种内置风格，或预览选中助手已保存的偏好和当前草稿。页面不读取私人 persona.md，也不展示完整系统提示。历史摘要不带偏好正文。
-- 输入法组合期间的导航不应触发放弃草稿。复制被拒时可手动复制。回归使用合成输入与隔离浏览器，没有操作真实系统剪贴板。
+固定模型与权限时，本地合成回归比较序列化后的请求，而不是猜 token。时钟、早期对话替换、追加的工具调用、设置和权限变化都可能让两次请求不同。测试的缓存读数（包括 512/0）来自合成响应，不是供应商实测。不保活、不缓存私人提示、不修改宿主时间上下文，不承诺命中率、节省 token、降低费用或延长 TTL。权限、工具、助手和历史有变化时，以宿主当次状态为准。
 
-## 使用与回退
+## 安装、升级与回退
 
-1. 先切换 Standard，结束活动会话、关闭宿主并备份当前旧包及用户主目录 `.dsh-fusion-mode`（不要上传备份）。核对 `SHA256SUMS.txt` 中对应候选的 SHA-256。
-2. 通过宿主正式插件管理入口选取匹配版本的 tgz，遵守原有权限与审批；如是包身份切换，先移除旧包，再安装新包。完整重启宿主，确认只启用一个 Fusion 插件。不要编辑引擎约束或绕过宿主兼容检查。
-3. 在原生设置页“融合助手”创建独立助手，并在原生模式选择器中明确选择。旧 persona 文件由原加载路径只读保留；新助手只在明确保存时更新本地记录。若名册仍未刷新，关闭设置或刷新客户端，必要时重启宿主并新开会话。
-4. 需要回退时先切回 Standard、结束会话、关闭宿主。通过正式管理入口移除当前包，装回此前备份中精确匹配的发行件并完整重启；不要删除助手数据。旧 1.3.0 不识别新的 assistants-v2 数据，回退时也应保留它们。
+1. 先选 Standard，结束活动会话，退出宿主。自己留存原 2.1.2 安装件，并备份用户主目录下的 `.dsh-fusion-mode`；不上传备份，不向插件提供账号或额外权限。
+2. 在下载目录对目标 tgz 运行 `Get-FileHash -Algorithm SHA256 -LiteralPath '<绝对路径>'`，与同目录 `SHA256SUMS.txt` 核对。重新打开宿主，使用正式插件管理器选择该 tgz 的绝对路径，不加引号。Desktop：插件 → 我的（已安装）→ 添加插件 → 软件包名称或地址；保持同身份升级，按宿主提示启用和重启。不要使用 npx、安装脚本或全局 npm。
+3. 打开 **设置 → 融合助手 → 提示词管理**。先看内置风格，或新建独立助手并显式保存。新开会话，在原生选择器中手动选择；不会替换现存会话的助手。旧 persona.md 不会自动迁移，查看设置也不会读取它。
+4. 回退：先切回 Standard、结束会话。通过正式管理器正常移除 2.2.0，安装保留的**同身份、精确对应宿主**的 2.1.2，再完整重启。2.1.2 的 npm 身份只适用于旧 Desktop 样本，两个 Harness 不要回装该 npm 包；若原本没有对应旧 npm 包，正常移除 2.2.0即可。不要删除 assistants-v2 或覆盖旧包。
 
-## 已知限制与安全边界
+## 源码与复验
 
-只支持上述固定三个宿主版本，接口指纹漂移时拒绝工作。新助手偏好只作用于 persona 前缀，不替换整体系统指令；保留宿主权限、工具、项目指令和运行时上下文。旧助手数据不会自动迁移到其他助手。设置页显式保存，超大请求拒绝；网络不确定时核对同一操作收据，不重复写入。强制刷新、宿主崩溃或 SPA 强制卸载不保证草稿恢复。不要在偏好文本中输入密钥或敏感个人信息；选择后的文本可能进入宿主真实模型请求。本文只描述隔离安装与组件回归，不声称完整 Desktop GUI、真实登录、系统剪贴板、真实模型、真实用户资料迁移或生产环境已验收。
-
-更多详细行为、协议与精确构建步骤见 [README.zh.md](README.zh.md)。源文件、测试、构建脚本与三份许可证保留在本仓，官方宿主文件与测试运行数据不随代码分发。需自行从授权、原版宿主获得精确依赖。
-
-## 构建与测试（隔离环境）
-
-先将官方精确版本的 `@deepseek-ai` 包目录（或授权原版 Desktop 安装目录）自行准备至独立位置。生成新目录，不覆盖已有包：
-
-```powershell
-python -B host/generate.py --official-rc4 "<rc4-official-packages>" --official-rc5 "<rc5-official-packages>" --official-alpha "<alpha-official-packages>" --output "<fresh-bundles>"
-python -B build.py --bundles "<fresh-bundles>" --output "<fresh-tgz-output>"
-python -B build-npm.py --desktop-bundle "<fresh-bundles>/0.4.0-alpha.1" --output "<fresh-npm-source>"
-# 在空白 npm 配置、缓存与 HOME 的离线隔离环境中运行：
-npm pack "<fresh-npm-source>" --offline --ignore-scripts --pack-destination "<fresh-tgz-output>"
-```
-
-不要对真实 user profile 执行集成测试。创建空白的合成 HOME、TMP、DSH_HOME 等，指定独立 `FUSION_TEST_ROOT`，然后运行：
-
-```powershell
-node --test tests/backend.test.mjs tests/data-reliability.test.mjs tests/native-roster-view.test.mjs tests/receipt-client.test.mjs tests/prompt-view.test.mjs
-```
-
-另外保留原生 host、传输与浏览器 fixture；见脚本用法。测试输入应仅含合成数据、授权的精确官方依赖。本仓不自动执行 npm publish、GitHub release、推送、安装或更新宿主。旧版本的真实发行物、用户配置与日志不属于本仓。
+继续使用现有 [详细使用说明](README.zh.md)。隔离环境构建与测试步骤见源码树的 `tests/candidate-guide.md`、`tests/cache-guide.md`；正式安装包不包含测试或官方宿主的程序文件。真实用户资料、真实登录、完整 Electron 界面、供应商模型和生产缓存命中率不属于本版本的验收范围。
