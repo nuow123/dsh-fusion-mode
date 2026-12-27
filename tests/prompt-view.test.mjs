@@ -1,5 +1,7 @@
 // Compare the exact editor projection with the runtime compiler, using synthetic data only.
 import test from 'node:test'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,13 +22,21 @@ test('all four public texts match package sources; 60 mode/input combinations ma
     assert.equal(view({style,promptMode:'append',prompt:'x'.repeat(65537)},preset.text),null)
   }
 })
-test('legacy mode prefix in each installed bundle patch matches the package-owned Fusion text',()=>{
-  for(const version of ['0.3.0-rc.4','0.3.0-rc.5','0.4.0-alpha.1']){
-    const patch=fs.readFileSync(new URL('../baseline/bundles/'+version+'/cordis.patch.yml',import.meta.url),'utf8')
-    const lines=patch.split(/\r?\n/),i=lines.findIndex(l=>l.trim()==='prefix: |-')
-    assert(i>0);const prefix=[]
-    for(const l of lines.slice(i+1)){if(!l.startsWith('                '))break;prefix.push(l.slice(16))}
-    assert.equal(prefix.join('\n').trim(),STYLE_PRESETS.fusion.text)
+test('both current identities package the exact settings prefix and bootstrap only the editor',()=>{
+  // Generate the same files as the production builders, entirely in memory. Never infer
+  // shipping behavior from archived per-host YAML. compat-host exercises the actual registry.
+  const root=fileURLToPath(new URL('../',import.meta.url))
+  const code=[
+    "import json,runpy",
+    "g=runpy.run_path('host/generate.py'); n=runpy.run_path('build-npm.py'); b=g['bundle']()",
+    "print(json.dumps([[json.loads(p['package.json'])['name'],p['cordis.patch.yml'].decode(),p['persona.zh.txt'].decode().strip()] for p in (b,n['npm_payload'](b))]))"
+  ].join('\n')
+  const files=JSON.parse(execFileSync(process.env.FUSION_TEST_PYTHON||(process.platform==='win32'?'python':'python3'),['-B','-c',code],{cwd:root,encoding:'utf8'}))
+  assert.deepEqual(files.map(x=>x[0]),['@local/dsh-fusion-mode','dsh-fusion-mode'])
+  for(const [name,patch,prefix] of files){
+    assert.equal(patch,"- insert:\n    - id: fusion-editor\n      name: '"+name+"'\n")
+    assert.equal(prefix,STYLE_PRESETS.fusion.text)
+    assert.equal(view({style:'fusion',promptMode:'default',prompt:''},prefix)[0],prefix)
   }
 })
 test('catalog of static styles never depends on a legacy personal file or an individual record',()=>{

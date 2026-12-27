@@ -1,0 +1,113 @@
+// Isolated fixture: unmodified DSH client bundles, original SidebarRoot/SettingsRoot/SettingsPanel,
+// SlotCore seat arbitration + the components registered by their real apply(). Synthetic host
+// services, effect/snapshot-store adapter and React outlet. No login, model, or real profiles.
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import crypto from 'node:crypto'
+const pins={
+ '0.3.0-rc.4':['27591152bffc04bc9735157e587dd2adef3e05b7eace6c901ff5d0cc4c77df0a','ddd34109c3a032fde8fef4ce24a6e02cb01f045650ec9f55cd68ce305e646c2e'],
+ '0.3.0-rc.5':['209e6e63cace650c4ab34d38e697a8e1a65208d51eed753aa70e0dd28dece6e0','ddd34109c3a032fde8fef4ce24a6e02cb01f045650ec9f55cd68ce305e646c2e'],
+ '0.4.0-alpha.1':['f71caebbda939e57b9a0fecf975a00f571ba911e702c5b841a3780d9b6c25958','13aa717fe2355192b436cb5c4f1188804ef189c568929772ae7c43ce8132935c'],
+ '0.4.0-rc.1':['8a61029a67f451502559680cc3b5e15431f459fff4e225f31ac2b55ddc3f9944','b9cfc9104429db79a671dc1adbf0766a2c41771e022d1cd9626c339c182e83e2']
+}
+export const rc1PanelPins={
+ 'dsh-client-ui-settings-general/lib/client.js':'26dc34e74d2d2413b041956eb36293f08f4f017c7cdb26713a70701f49a0ee9f'}
+export function surfaceAssets({version,officialFile,add,js,built,identity}){
+ const locked=pins[version];assert(locked)
+ const css=[],sha=t=>crypto.createHash('sha256').update(t).digest('hex')
+ function record(source){let r;vm.runInNewContext(source,{window:{__ModuleLoader__:{load:x=>{r=x}}}},{timeout:2500});assert(r);return r}
+ for(const [pkg,expected] of [['theme',locked[1]],['primitives',null],['sidebar',locked[0]],['slots','efab6cca5a9fd7f66e4f60087b5bc59dc635f172a13a134449907afde78465a1'],['settings-general',null]]){
+  const src=officialFile('dsh-client-ui-'+pkg+'/lib/client.js');if(expected)assert.equal(sha(src),expected,pkg)
+  if(!['theme','primitives'].includes(pkg)){const path='/native-'+pkg+'.js';add(path,src);js.push(path)}
+  const r=record(src)
+  for(const [path,item] of Object.entries(r.meta?.().stylesheets??{})){
+   if(pkg==='theme'&&!['base.css','design-platform.css','focus.css','corner-shape.css'].some(x=>path.endsWith('/'+x)))continue
+   if(pkg==='primitives'&&!['Button.module.css','Tooltip.module.css','ConnectionIndicator.module.css','ShortcutKeys.module.css'].some(x=>path.endsWith('/'+x)))continue
+   const sheet=item.text({asset:()=>{throw Error('Unexpected asset in locked CSS '+path)}})
+   if(!/url\(/i.test(sheet))css.push(sheet)
+  }
+ }
+ css.push(record(built).meta().stylesheets['fusion/sidebar.css'].text())
+ css.push('body{margin:0;background:var(--dsw-alias-bg-base,Canvas);font:14px var(--dsw-font-family,system-ui);color:var(--dsw-alias-label-primary,CanvasText)}#app{min-height:100vh}#demo-frame{display:flex;height:100vh}#demo-side{position:relative;flex:none;display:flex;background:var(--dsw-alias-bg-layer-1,Canvas);border-inline-end:1px solid var(--dsw-alias-border-l2,ButtonFace)}#demo-side>div{height:100%}#demo-space{display:grid;place-content:center;text-align:center;flex:1;min-width:0;color:var(--dsw-alias-label-secondary,GrayText);padding:12px}#demo-space strong{font-size:18px;color:var(--dsw-alias-label-primary,CanvasText)}#demo-space p{font-size:13px}#demo-side [data-slot="sidebar.footer.action"]{display:flex;min-width:0}')
+ add('/fixture.css',css.join('\n'),'text/css;charset=utf-8')
+ add('/boot.js','('+bootSurface.toString()+')('+JSON.stringify(identity)+')')
+}
+
+function bootSurface(identity){
+ const React=qaReq('react'),h=React.createElement,dom=qaReq('react-dom/client')
+ const Portal=({children})=>qaReq('react-dom').createPortal(children,document.getElementById('qa-overlays'))
+ const native='@deepseek-ai/dsh-client-ui-',core=new (qaReq(native+'slots').SlotCore)()
+ const no=()=>{},bag=()=>{const a=[];return {add:f=>{if(typeof f==='function')a.push(f);return f},stop:()=>{for(const f of a.splice(0).reverse())f()}}}
+ const scopes=new Map(),locale=new Map(),handles=new WeakMap(),services=new Map()
+ let currentScope,settingsCtx,fold=()=>{},gates=true,permissionCb,permissionOff,sidebarCtx
+ const store=window.qaStores
+ const snap=store.createSnapshotStore
+ const sessions=snap({byId:{}}),shortcuts=snap([]),panelInfo=snap({activePanelId:undefined})
+ const text=(ns)=>(k)=>locale.get(ns)?.[k]??({'brand.localBuild':'DSH · 隔离预览','brand.name':'DSH'}[k])??k
+ function effect(fn){
+  const parent=currentScope,local=bag();currentScope=local
+  try{const ret=fn();if(ret?.[Symbol.iterator]){for(const f of ret)local.add(f)}else local.add(ret)}
+  catch(e){local.stop();throw e}finally{currentScope=parent}
+  return parent?.add(local.stop)??local.stop
+ }
+ function ctxFor(module){
+  const life=bag();scopes.set(module,life)
+  const slots={getVersion:k=>core.getVersion(k),subscribe:(k,f)=>core.subscribe(k,f),spec:k=>core.specDynamic(k),
+   entries:k=>core.entries(k),entriesOfSlot:k=>core.entriesOfSlot(k),register:(o,C)=>effect(()=>core.register({...o,module},C)),
+   registerFactory:(o,C)=>effect(()=>core.registerFactory({...o,module},C)),
+   inject:(k,fn)=>effect(()=>{
+    let end,stamp,owner=currentScope
+    const sync=()=>{const next=core.declarationEpoch(k);if(end&&next===stamp)return;end?.();end=null
+     if(core.specDynamic(k)){const prev=currentScope;currentScope=owner;try{end=effect(fn);stamp=next}finally{currentScope=prev}}}
+    const off=core.subscribeDeclaration(k,sync);sync();return()=>{off();end?.()}
+   })}
+  const reflect={provide:(name,value)=>{if(name!=='settingsNavigation')throw Error('unexpected service '+name)
+   services.set(name,value);return ()=>{if(services.get(name)===value)services.delete(name)}}}
+  const ctx={slots,reflect,get:k=>k==='slots'?slots:k==='connection'?{state:snap('connected'),reconnect:no}:undefined,
+   effect,locale:{register:(ns,all)=>{locale.set(ns,all.zh);return()=>locale.delete(ns)},bind:text,subscribe:()=>no,getSnapshot:()=>({revision:0})},
+   remote:{$host:{isLoopback:false}},remoteAccess:{whenAccess:(key,fn)=>{if(key!=='settings/describe')return;permissionCb=()=>withLifetime(life,fn);if(gates)permissionOff=permissionCb()}},
+   shortcuts:{catalog:shortcuts,register:()=>no},layout:{toggleSidebar:()=>fold()},modules:{},sessions:{list:sessions}}
+  return ctx
+ }
+ function withLifetime(life,op){const prev=currentScope;currentScope=life;try{return op()}finally{currentScope=prev}}
+ function load(module){const ctx=ctxFor(module);withLifetime(scopes.get(module),()=>qaReq(module).apply(ctx));return ctx}
+ core.register({name:'root',module:'fixture',children:{sidebar:{kind:'single',scope:'root'}}},()=>null)
+ sidebarCtx=load(native+'sidebar');settingsCtx=load(native+'settings-general')
+ let plug=load(identity)
+ function rows(){return core.entriesOfSlot('settings.section').map(r=>({id:r.options.id,order:r.options.order??0,label:r.options.label?.()??r.options.id})).sort((a,b)=>a.order-b.order)}
+ function useTick(k){return React.useSyncExternalStore(f=>core.subscribe(k,f),()=>core.getVersion(k))}
+ function useSource(source,select){return select(React.useSyncExternalStore(source.subscribe,source.getSnapshot))}
+ function entryProps(entry){return {t:text(entry.locale),renderSlot:render,renderFactorySlot:factory}}
+ function render(name,p={},opts={}){return h(Outlet,{name,p,opts})}
+ function factory(name,p){const f=core.factory(name);return f?h(f.component,{...p,renderSlot:render}):null}
+ function Outlet({name,p,opts}){
+  useTick(name)
+  const entries=core.entriesOfSlot(name).filter(r=>opts.only===undefined||r.options.id===opts.only)
+  if(!entries.length)return opts.fallback??opts.children??null
+  return h('div',{'data-slot':name},entries.map((r,i)=>h(Entry,{key:r.module+':'+(r.options.id??i),r,name,p})))
+ }
+ function Entry({r,name,p}){
+  const props=entryProps(r)
+  if(r.store){let s=handles.get(r.store);if(!s){s=r.store.create();handles.set(r.store,s)}
+   props.useStore=sel=>useSource(s,sel);props.actions=s.actions}
+  if(name==='sidebar')Object.assign(props,{
+   startSession:()=>{throw Error('unexpected session start')},toggleSidebar:()=>fold(),selectPanel:no,setPinned:no,trackEntryClick:no,
+   useRemoteAccess:()=>false,usePanels:f=>f([]),useEntryPins:f=>f([]),useEntryActions:f=>f(false),useShortcuts:f=>f([]),usePanelInfo:f=>f({activePanelId:undefined})})
+  if(name==='sidebar.toggle.badge')Object.assign(props,{useConnectionState:f=>f('connected'),useDesktopUpdate:f=>f({})})
+  if(name==='sidebar.settings')Object.assign(props,{
+   useSections:f=>{useTick('settings.section');return f(rows())},useConnectionState:f=>f('connected'),useDesktopUpdate:f=>f({}),useShortcuts:f=>f([]),
+   useOnboardingSteps:f=>f([]),useSessions:f=>f({byId:{}}),useDocumentPortal:()=>Portal,reconnect:no,openDesktopUpdate:no})
+  if(name==='settings.section'&&r.module!==identity)return h('p',null,'常规设置 · 合成内容')
+  return h(r.component,{...props,...p})
+ }
+ function App(){const [collapsed,set]=React.useState(false);fold=()=>set(v=>!v)
+  return h('div',{id:'demo-frame'},h('aside',{id:'demo-side'},render('sidebar',{collapsed,width:228,drawer:false,animating:false})),
+   h('main',{id:'demo-space'},h('strong',null,'Fusion · 本地验证'),h('p',null,'隔离预览 · 合成数据 · 未连接会话或模型')))}
+ // Explicit controls ONLY for the test's installation lifecycle and theme, never navigation.
+ window.qaSurface={toggleTheme:v=>{document.documentElement.toggleAttribute('data-ds-dark-theme',v);document.body.toggleAttribute('data-ds-dark-theme',v)},
+  duplicate:()=>withLifetime(scopes.get(identity),()=>qaReq(identity).apply(plug)),unload:()=>scopes.get(identity).stop(),reload:()=>{plug=load(identity)},
+  deny:()=>{gates=false;permissionOff?.();permissionOff=undefined},allow:()=>{gates=true;permissionOff=permissionCb?.()},
+  counts:()=>({shortcut:core.entriesOfSlot('sidebar.footer.action').filter(r=>r.options.id==='fusion-assistants-v2').length,
+  section:core.entriesOfSlot('settings.section').filter(r=>r.options.id==='fusion-assistants-v2').length})}
+ dom.createRoot(document.getElementById('app')).render(h(App))
+}

@@ -103,7 +103,7 @@ const call=async(action,payload={})=>{const res=await route.fetch(request(action
 let bridge
 try{
   // Install the generated package's actual apply() entry. No direct call to the store or unprotected route.
-  const before=fs.readFileSync(profileManifest),both=JSON.parse(before);both.dependencies['dsh-fusion-mode']='2.2.0'
+  const before=fs.readFileSync(profileManifest),both=JSON.parse(before);both.dependencies['dsh-fusion-mode']=manifest.version
   try{fs.writeFileSync(profileManifest,JSON.stringify(both));denied('mixed package identities fail before registration',()=>adapter.createHostBridge(host),'identity')}
   finally{fs.writeFileSync(profileManifest,before)}
   adapter.apply(host)
@@ -111,6 +111,13 @@ try{
   same('six native bases',response.data.baseModes.map(x=>x.id).sort(),[...STOCK_IDS,'fusion'].sort())
   same('non-owner denied by native connection',(await route.fetch(request('list'),{principal:{kind:'fixture-member'}})).status,403)
   same('legacy uses current Standard rows',yaml(reg.definitions.get('fusion').config.plugins),yaml(legacy))
+  const shipped=read('persona.zh.txt').toString('utf8').trim()
+  const activePersona=reg.definitions.get('fusion').config.plugins.filter(row=>row.id==='persona')
+  same('exactly one active legacy persona',activePersona.length,1)
+  same('actual active legacy prefix equals public settings catalog byte-for-byte',activePersona[0].config.prefix,response.data.styles.find(x=>x.id==='fusion')?.text)
+  same('actual active legacy prefix equals shipped neutral source',activePersona[0].config.prefix,shipped)
+  same('runtime assembled default prefix appears once with no identity substitution',
+    (await assembled('fusion')).sections.filter(x=>x.name==='deployment:persona-prefix').map(x=>x.text),[shipped])
   yes('synthetic legacy remains literal',renderPrompt(await assembled('fusion')).includes('QA_LEGACY_PRIVATE {{model}}'))
   yes('stock has no legacy text',!renderPrompt(await assembled('standard')).includes('QA_LEGACY_PRIVATE'))
   const idsByBase={}

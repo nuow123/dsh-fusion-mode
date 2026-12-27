@@ -13,7 +13,7 @@ def npm_payload(source):
         if files[rel].count(before)!=1:raise ValueError('identity marker changed: '+rel)
         files[rel]=files[rel].replace(before,after)
     mf=json.loads(files['package.json'])
-    if mf.get('name')!=name.decode() or mf.pop('private',None) is not True:raise ValueError('not a private local candidate')
+    if mf.get('name')!=name.decode() or mf.get('version')!=builder.gen.VERSION or mf.pop('private',None) is not True:raise ValueError('unexpected local candidate identity/version')
     mf['name']=other.decode();mf['files']=sorted(set(files)-{'package.json'})
     files['package.json']=builder.gen.j(mf)
     return files

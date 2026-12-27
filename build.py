@@ -5,7 +5,8 @@ from importlib.util import spec_from_file_location,module_from_spec
 spec=spec_from_file_location('fusion_gen',HERE/'host/generate.py');gen=module_from_spec(spec);spec.loader.exec_module(gen)
 SUPPORTED=gen.VERSIONS
 LOCAL_NAME='@local/dsh-fusion-mode'
-LOCAL_TGZ='dsh-fusion-mode-2.2.0-local.tgz'
+LOCAL_TGZ=f'dsh-fusion-mode-{gen.VERSION}-local.tgz'
+NPM_TGZ=f'dsh-fusion-mode-{gen.VERSION}.tgz'
 REQUIRED={'package.json','cordis.patch.yml','backend/store.mjs','backend/styles.mjs','backend/atomic.mjs','frontend/client.js','frontend/editor.css','fusion-persona.mjs','persona.zh.txt','NOTICE.md','LICENSE-BOWLUNA','LICENSE-upstream','LICENSE','index.mjs','client.js','host/adapter.mjs','host/assistant-persona.mjs','host/compat.mjs','host/target.json','README.zh.md'}
 def must(cond,message):
     if not cond: raise ValueError(message)
@@ -26,13 +27,13 @@ def payload(bundle,v):
             files[rel]=p.read_bytes()
     must(REQUIRED==set(files),'unexpected or missing payload: '+str(REQUIRED.symmetric_difference(set(files))))
     m=json.loads(files['package.json'])
-    must(m.get('name')==LOCAL_NAME and m.get('version')=='2.2.0' and m.get('private') is True,'invalid 2.2.0 local identity')
+    must(m.get('name')==LOCAL_NAME and m.get('version')==gen.VERSION and m.get('private') is True,'invalid current local identity/version')
     must(v in SUPPORTED and m.get('engines')=={'dsh':gen.RANGE,'node':'^24.22.3 || >=26.13.1'},'incompatible candidate engines')
     must(m.get('dsh',{}).get('bundle',{}).get('patch')=='./cordis.patch.yml','invalid patch entry')
     must(not m.get('scripts',{}),'no package runtime scripts')
     must(m.get('exports',{}).get('./client')=='./client.js' and m.get('exports',{}).get('./legacy')=='./fusion-persona.mjs','incorrect client/legacy exports')
     must(json.loads(files['host/target.json'])==gen.target(),'invalid whole-profile boundary digests')
-    must(files==gen.bundle(v),'bundle differs from reviewed 2.2.0 source')
+    must(files==gen.bundle(v),'bundle differs from reviewed source')
     return files
 def package(files):
     raw=io.BytesIO()

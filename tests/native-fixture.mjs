@@ -10,7 +10,7 @@ export async function nativeFixture({bundle,official,home}){
   assert.equal(fs.realpathSync(os.homedir()),base,'use a synthetic HOME and USERPROFILE')
   const root=fs.mkdtempSync(path.join(base,'fusion-native-lab-')),profile=path.join(root,'profile'),anchor=path.join(vend,'dsh/package.json')
   const self=JSON.parse(fs.readFileSync(path.join(b,'package.json'))),id=self.name
-  assert.equal(self.version,'2.2.0');assert(['@local/dsh-fusion-mode','dsh-fusion-mode'].includes(id))
+  assert.equal(self.version,'2.3.0');assert(['@local/dsh-fusion-mode','dsh-fusion-mode'].includes(id))
   const req=createRequire(anchor),url=p=>pathToFileURL(p).href
   // Some standalone benchmark callers supply a loose bundle outside the host tree. This is a
   // test-only resolver for official packages from that exact tree. Never alters the plugin or a live profile.

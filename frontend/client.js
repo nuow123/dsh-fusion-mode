@@ -204,6 +204,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
   const intro=doc.createElement('div'),body=doc.createElement('div'),status=doc.createElement('div')
   // A stable live region announces updates across renders; don't replace a focused control to announce text.
   status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true')
+  intro.className='fe-intro';body.className='fe-body'
   shell.append(intro,status,body);rootElement.append(shell)
   let catalog=null, roster=[], issues=[], selected='fusion', alive=true, busy=false, refreshNeeded=true
   let message='正在读取配置…', error=false, createDraft=newDraft(), confirmation=null, preview=null, showDraft=false
@@ -240,7 +241,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(confirmation){refs.cancel?.focus();return true}
     ask('放弃所有未保存输入并离开？','留下可继续编辑或手动保存。离开会放弃本页各助手及新建输入；不会自动保存、复制或发送。',()=>{
       if(!resume())setStatus('离开目标已改变，仍留在此页；草稿未改动。',true)
-    },{cancel:'留下继续编辑',accept:'放弃并离开'})
+    },{cancel:'留下继续编辑',accept:'放弃并离开',stayFirst:true,pending:'草稿仍在此页。请选择继续编辑或放弃并离开。'})
     return true
   },()=>confirmation?cancelConfirm():false)
   // All content from records/catalog/imports is rendered as literal text; no HTML interpolation.
@@ -260,9 +261,14 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
   function setStatus(text,isError=false){message=text;error=isError;refreshStatus()}
   function refreshStatus(){
     if(!refs.status)return
-    refs.status.className='fe-status'+(error?' fe-error':'')
+    refs.status.className='fe-status'+(error&&!confirmation?.pending?' fe-error':'')
     const count=[...entries.values()].filter(isDirty).length
-    const text=message+(count||createDirty()?' · 未保存：'+count+' 位助手'+(createDirty()?'，另有新建输入':''):'')
+    refs.status.dataset.state=confirmation?.pending?'draft':error?'error':busy?'busy':(count||createDirty())?'draft':'ready'
+    if(refs.draftFlag){
+      const e=chosen(),s=currentSummary()
+      refs.draftFlag.textContent=!s?'磁盘记录不在列表':s.revision!==e?.detail.revision?'磁盘已有新版本':isDirty(e)?'有未保存更改':'已保存'
+    }
+    const text=(confirmation?.pending??message)+(count||createDirty()?' · 未保存：'+count+' 位助手'+(createDirty()?'，另有新建输入':''):'')
     if(refs.status.textContent!==text)refs.status.textContent=text
   }
   function summaryFor(e) {
@@ -382,7 +388,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       }
       refreshNeeded=!!lastReceipt;preview=null;diskComparison=null;compareRef=null
       const shown=lastReceipt||(lookupOpen&&lookupReceipt)
-      setStatus((shown?receiptDescription(shown)+' ':'')+'已重读宿主目录及助手列表。未保存草稿和原始 revision 均保留。')
+      setStatus((shown?receiptDescription(shown)+' ':'')+'列表已更新，未保存的草稿仍保留。')
     })
   }
   async function afterWrite(label){
@@ -698,8 +704,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       box.append(pathRow('个人文件路径',dir+sep+'persona.md','legacy'),pathRow('所在目录路径',dir,'directory'),
         hint(windows?'在运行 DSH 的电脑上打开文件资源管理器，把目录路径粘到地址栏。若不存在，从 %USERPROFILE% 新建 .dsh-fusion-mode 文件夹。':'在运行 DSH 的宿主账号主目录中进入（或新建）隐藏文件夹 .dsh-fusion-mode。'))
     }else box.append(hint('未能确认宿主平台。请在运行 DSH 的账号主目录下查找 .dsh-fusion-mode/persona.md。'))
-    box.append(pathRow('原模式包内相对路径','cordis.patch.yml','legacy-package'),
-      hint('无外置文件时，原模式使用该补丁中 preset-fusion 的 persona 前缀，与包内融合风格同文。'),
+    box.append(pathRow('原模式包内相对路径','persona.zh.txt','legacy-package'),
+      hint('无外置文件时，插件从当前宿主的 Standard 生成原融合模式，把包内 persona.zh.txt 作为前缀。这里的融合预设显示的是同一份正文。'),
       hint('没有文件就使用包内默认。要自定义，请新建 UTF-8 纯文本 persona.md（不是 persona.md.txt，最多 64 KiB）。无标记默认追加；或在首行写 <!-- fusion-mode: append --> 或 <!-- fusion-mode: replace -->，从下一行写正文。首行 <!-- fusion-mode: default --> 可恢复包内默认。'),
       hint('彻底退出并重启宿主，再开新会话。这里只给位置，不探测文件是否存在、不读取或显示私人文件，不会打开本机目录。远程访问时指宿主账号，不是浏览器账号。'),
       el('h4','','包内风格 · 只读源码'))
@@ -734,15 +740,20 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(previous&&!confirmation&&!['cancel-confirm','confirm'].includes(previous.id))pendingFocus=previous
     refs={markers:new Map(),counters:[],restoreButtons:[],menuRows:[]}
     body.replaceChildren()
-    if(!intro.firstChild)intro.append(el('h2','','Fusion 助手设置'),hint('管理本插件的独立助手。这里只选择编辑对象；实际使用请在 DSH 新会话模式菜单选择。不会更改宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'此宿主没有已验证的切页保护。离开前请手动保存。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
+    if(!intro.firstChild){
+      intro.append(el('h2','','融合助手'),hint('在这里编辑助手；要使用它，请在 DSH 新会话的模式菜单中选择。'))
+      const note=el('details','fe-help');note.append(el('summary','','草稿保存与权限说明'),hint('这里只管理本插件的配置，不改变宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'此宿主没有已验证的切页保护。离开前请手动保存。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
+      intro.append(note)
+    }
     refs.status=status
-    const toolbar=el('div','fe-row');toolbar.append(button('重读列表与宿主目录',refresh,{id:'refresh'}))
+    body.setAttribute('aria-busy',String(busy))
+    const toolbar=el('div','fe-row fe-toolbar');toolbar.append(button('刷新列表',refresh,{id:'refresh'}))
     if(refreshNeeded)toolbar.append(hint('先重读以确认已保存状态，再进行新的写入。','fe-warn'))
     body.append(toolbar)
-    body.prepend(promptGuide())
+
     if(lastReceipt)body.append(receiptPanel(lastReceipt,true))
     else{
-      const toggle=button(lookupOpen?'收起已有收据查询':'按操作编号查已有收据',()=>{
+      const toggle=button(lookupOpen?'收起收据查询':'查询操作收据',()=>{
         lookupOpen=!lookupOpen;lookupReceipt=null;lookupText='';render()
         focusKey({id:lookupOpen?'receipt-input':'open-receipt-lookup'})
       },{id:'open-receipt-lookup'})
@@ -765,10 +776,10 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label',confirmation.title)
       box.append(el('h3','',confirmation.title),hint(confirmation.description))
       const row=el('div','fe-row')
-      refs.cancel=button(confirmation.cancel||'取消',cancelConfirm,{id:'cancel-confirm',allowConfirm:true})
+      refs.cancel=button(confirmation.cancel||'取消',cancelConfirm,{id:'cancel-confirm',primary:!!confirmation.stayFirst,allowConfirm:true})
       const accept=button(confirmation.accept||'确认',()=>{const action=confirmation?.action
         confirmation=null;pendingFocus=returnFocus||{id:'assistant-'+selected};returnFocus=null;render();action?.()
-      },{id:'confirm',primary:true,allowConfirm:true})
+      },{id:'confirm',primary:!confirmation.stayFirst,allowConfirm:true})
       row.append(refs.cancel,accept)
       box.addEventListener('keydown',ev=>{
         if(ev.isComposing||ev.keyCode===229||ev.ctrlKey||ev.altKey||ev.metaKey)return
@@ -780,7 +791,8 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     if(issues.length){const e=el('section','fe-section');e.append(hint('发现 '+issues.length+' 条异常记录，均保留原文件，不会被自动覆写。','fe-warn'))
       for(const i of issues)e.append(hint(String(i.id)+'：'+(ERROR[i.code]||'无法读取'),'fe-small'));body.append(e)}
     const grid=el('div','fe-grid'),list=section('助手列表'),items=el('div','fe-list')
-    refs.filter=field('筛选助手（名称、ID、风格或基础模式）',filterText,v=>{filterText=v;updateFilter()},{id:'assistant-filter'})
+    refs.filter=field('筛选助手',filterText,v=>{filterText=v;updateFilter()},{id:'assistant-filter'})
+    refs.filter.querySelector('input').placeholder='名称、ID、风格或基础模式'
     refs.filterCount=el('p','fe-small');refs.filterCount.setAttribute('role','status');refs.filterCount.dataset.fusion='filter-count'
     items.setAttribute('role','group');items.setAttribute('aria-label','可编辑助手');items.addEventListener('keydown',menuKeys)
     const combined=roster.map(s=>({id:s.id,s,e:entries.get(s.id)}))
@@ -793,15 +805,17 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       const mark=el('span','fe-label');refs.markers.set(id,mark);b.append(mark);items.append(b)
     }
     if(!combined.length)items.append(hint('尚未读取。请重读列表。'))
-    list.append(refs.filter,refs.filterCount,hint('方向键、Home 和 End 移动焦点，Enter 或空格选择。筛选和切换不放弃草稿，也不切换会话。'),items)
+    list.append(refs.filter,refs.filterCount,items)
+    const keys=el('details','fe-help');keys.append(el('summary','','键盘操作'),hint('方向键、Home 和 End 移动焦点，Enter 或空格选择。筛选和切换不放弃草稿，也不切换会话。'));list.append(keys)
     const edit=section('当前助手'),s=currentSummary(),e=chosen()
     if(s?.legacy){
-      edit.append(el('h3','',s.name),hint('原 Fusion 模式（ID fusion）只读，继续使用现有原生预设及原有个人偏好文件。请创建一个新的 Fusion 风格助手进行自定义。'))
+      edit.append(el('h4','fe-name',s.name),el('span','fe-chip','只读预设'),hint('原 Fusion 模式（ID fusion）只读，继续使用现有原生预设及原有个人偏好文件。请创建一个新的 Fusion 风格助手进行自定义。'))
       if(typeof onSelect==='function'){refs.select=button('请求宿主选择此助手',requestSelection,{id:'select'});edit.append(refs.select)}
       else edit.append(hint('使用时从实际 DSH 模式菜单选择原 Fusion。'))
+      edit.append(button('新建独立助手…',()=>body.querySelector('[data-fusion="create-name"]')?.focus(),{id:'go-create',primary:true}))
     }else if(e){
       const c=e.value
-      refs.name=el('h3','',c.name);edit.append(refs.name,hint('ID：'+selected,'fe-small'))
+      refs.name=el('h4','fe-name',c.name);refs.draftFlag=el('span','fe-chip');edit.append(refs.name,refs.draftFlag,hint('ID：'+selected,'fe-small'))
       if(!s)edit.append(hint('该记录不在当前列表。草稿保留；可查看草稿 JSON，或主动放弃。无法写回缺失记录。','fe-warn'))
       else if(s.revision!==e.detail.revision)edit.append(hint('磁盘 revision 已变化。草稿仍基于旧版本，禁止覆写。可读取三方差异；需要放弃时请先自行保留想要的改动。','fe-warn'))
       if(s&&!s.available)edit.append(hint('当前宿主不可用：'+(ERROR[s.unavailableReason]||'配置不兼容')+' 请调整到可用的基础模式及开关后保存，不能选择此助手。','fe-warn'))
@@ -873,7 +887,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
       }
     }else if(!s&&selected!=='fusion')edit.append(hint('原编辑对象不在列表（ID：'+selected+'）。不会替你选择其他助手。','fe-warn'))
     else edit.append(hint('未读取此助手。可重读列表与宿主目录。'))
-    grid.append(list,edit);body.append(grid)
+    grid.append(list,edit);body.append(grid,promptGuide())
     const create=section('新建或导入独立助手')
     create.append(hint('新助手拥有独立身份和保存历史，不改动旧 Fusion 或其他助手。'),
       field('新助手名称',createDraft.name,v=>changeCreate({name:v}),{id:'create-name',max:160,get:()=>createDraft.name}),

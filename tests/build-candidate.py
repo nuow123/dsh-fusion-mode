@@ -34,7 +34,7 @@ def main():
         run([sys.executable,'-B',S/'build.py','--bundles',root/'bundles','--output',outdir])
         run([sys.executable,'-B',S/'build-npm.py','--bundle',root/'bundles'/gen.VERSIONS[-1],'--output',root/'npm-source'])
         run([x.node,x.npm_cli,'pack',root/'npm-source','--offline','--ignore-scripts','--silent','--pack-destination',outdir])
-        local=gen.bundle();identities=[(builder.LOCAL_TGZ,local),('dsh-fusion-mode-2.2.0.tgz',npm_builder.npm_payload(local))]
+        local=gen.bundle();identities=[(builder.LOCAL_TGZ,local),(builder.NPM_TGZ,npm_builder.npm_payload(local))]
         detail={}
         for name,files in identities:
             p=outdir/name;payload=archive(p);assert set(payload)==builder.REQUIRED and payload==files

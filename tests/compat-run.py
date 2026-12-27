@@ -14,7 +14,7 @@ def run(v,sample,stage,node,out):
         assert json.loads((runtime/'sample.json').read_bytes())['version']==v
         assert all(hashlib.sha256((official/k).read_bytes()).hexdigest()==h for k,h in gen.target()['boundaryProfiles'][-1].items())
     else:gen.verified(v,lambda key:(official/key).read_bytes())
-    root=P(tempfile.mkdtemp(prefix='fusion220-compat-',dir=runtime)).resolve()
+    root=P(tempfile.mkdtemp(prefix='fusion-compat-',dir=runtime)).resolve()
     if root.parent!=runtime:raise ValueError('unexpected fixture root')
     for n in ('home','profile','dsh-home','tmp','appdata','localdata'): (root/n).mkdir()
     dest=root/'profile/node_modules/@local/dsh-fusion-mode'

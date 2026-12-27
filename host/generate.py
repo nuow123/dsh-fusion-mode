@@ -6,6 +6,11 @@ from importlib.util import spec_from_file_location,module_from_spec
 spec=spec_from_file_location('fusion_baseline_compat',HERE/'baseline/compat.py')
 compat=module_from_spec(spec);spec.loader.exec_module(compat)
 VERSIONS=('0.3.0-rc.4','0.3.0-rc.5','0.4.0-alpha.1')
+# package.json is the sole editable current release version. Keep the runtime matrix independent.
+SOURCE_MANIFEST=json.loads((HERE/'package.json').read_bytes())
+VERSION=SOURCE_MANIFEST['version']
+if SOURCE_MANIFEST.get('name')!='@local/dsh-fusion-mode' or SOURCE_MANIFEST.get('private') is not True or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)',VERSION):
+    raise ValueError('invalid source release manifest')
 RANGE='>=0.3.0-rc.4 <0.5.0-0'
 CRITICAL=('dsh-client-connection','dsh-host-webserver','dsh-agent-preset-registry','dsh-system-prompt',
           'dsh-scope','cordis-plugin-include','cordis-plugin-loader')
@@ -44,7 +49,7 @@ def bundle(v=None):
     must(not re.search(r'(?m)^\s*(?:import|export)\s',body),'frontend must be self-contained')
     wrap=(HERE/'host/client-wrapper.js').read_text(encoding='utf8')
     must(wrap.count('/*__FUSION_EDITOR_BODY__*/')==1,'wrapper marker')
-    manifest={'name':'@local/dsh-fusion-mode','version':'2.2.0','private':True,'type':'module',
+    manifest={'name':'@local/dsh-fusion-mode','version':VERSION,'private':True,'type':'module',
       'license':'MIT','main':'./index.mjs','exports':{'.':'./index.mjs','./legacy':'./fusion-persona.mjs',
         './assistant-persona':'./host/assistant-persona.mjs','./client':'./client.js','./package.json':'./package.json'},
       'engines':{'dsh':RANGE,'node':'^24.22.3 || >=26.13.1'},'dsh':{'bundle':{'patch':'./cordis.patch.yml'},

@@ -1,11 +1,74 @@
-.fusion-editor{--fe-border:var(--dsw-border-color,rgba(128,128,128,.30));--fe-secondary:var(--dsw-text-secondary,inherit);font:inherit;color:inherit;max-width:100%;width:100%;container-type:inline-size;line-height:1.55}
-.fusion-editor *{box-sizing:border-box}.fusion-editor h2,.fusion-editor h3{font-weight:600;line-height:1.35;margin:0 0 8px}.fusion-editor h2{font-size:1.25em}.fusion-editor h3{font-size:1.05em}
-.fusion-editor .fe-section{border:1px solid var(--fe-border);border-radius:10px;padding:14px;margin:12px 0;min-width:0}.fusion-editor .fe-hint{font-size:.88em;opacity:.84;margin:4px 0 12px;overflow-wrap:anywhere}
-.fusion-editor .fe-grid{display:grid;grid-template-columns:minmax(190px,1fr) minmax(270px,2fr);align-items:start;gap:12px}.fusion-editor .fe-grid>.fe-section{margin:0}
-.fusion-editor .fe-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.fusion-editor label.fe-field{display:block;margin:10px 0}.fusion-editor label.fe-field>span{display:block;font-weight:500;margin-bottom:4px}.fusion-editor input:not([type=checkbox]),.fusion-editor textarea,.fusion-editor select{font:inherit;color:inherit;background:var(--dsw-bg-primary,transparent);border:1px solid var(--fe-border);border-radius:6px;padding:7px;width:100%;min-width:0}.fusion-editor textarea{resize:vertical;min-height:90px}.fusion-editor .fe-prompt{min-height:180px}.fusion-editor select option{color:CanvasText;background:Canvas}
-.fusion-editor button{font:inherit;color:inherit;background:transparent;border:1px solid var(--fe-border);border-radius:7px;padding:6px 11px;cursor:pointer;text-align:left}.fusion-editor button.fe-primary{font-weight:600;background:var(--dsw-bg-accent,#365d99);color:#fff}.fusion-editor button:hover:not(:disabled){border-color:currentColor}.fusion-editor button:disabled,.fusion-editor input:disabled,.fusion-editor select:disabled,.fusion-editor textarea:disabled{opacity:.55;cursor:not-allowed}.fusion-editor button:focus-visible,.fusion-editor input:focus-visible,.fusion-editor textarea:focus-visible,.fusion-editor select:focus-visible,.fusion-editor [tabindex]:focus-visible{outline:2px solid Highlight;outline-offset:2px}
-.fusion-editor .fe-assistant{display:block;width:100%;margin:5px 0;overflow-wrap:anywhere}.fusion-editor .fe-assistant[aria-pressed=true]{border:2px solid currentColor;font-weight:600}.fusion-editor .fe-label{display:block;font-size:.8em;opacity:.9;font-weight:400}.fusion-editor .fe-list{max-height:430px;overflow:auto}.fusion-editor .fe-plugin{display:flex;gap:8px;align-items:start;border-top:1px solid var(--fe-border);padding:6px 0}.fusion-editor .fe-plugin small{display:block;opacity:.75;overflow-wrap:anywhere}.fusion-editor .fe-plugin input{margin-top:5px;flex:none}
-.fusion-editor .fe-status{padding:8px;border:1px solid var(--fe-border);border-radius:6px;min-height:40px;overflow-wrap:anywhere}.fusion-editor .fe-warn{border-left:3px solid #d59028;padding-left:9px;overflow-wrap:anywhere}.fusion-editor .fe-error{border-left:3px solid #cb4e48;padding-left:9px;overflow-wrap:anywhere}.fusion-editor .fe-preview{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--fe-border);padding:10px;border-radius:6px;font:inherit}.fusion-editor .fe-confirm{border:2px solid #d59028;padding:12px;border-radius:8px;margin:12px 0}.fusion-editor .fe-counter{font-size:.8em;opacity:.82;display:block;text-align:right}.fusion-editor .fe-small{font-size:.82em;opacity:.75;overflow-wrap:anywhere}.fusion-editor .fe-history{display:grid;gap:8px}.fusion-editor .fe-history button{max-width:100%;overflow-wrap:anywhere}.fusion-editor .fe-hidden{display:none}
-@media(max-width:680px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-list{max-height:250px}} @container (max-width:680px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-list{max-height:250px}}
-.fusion-editor [hidden]{display:none!important}.fusion-editor .fe-diff summary{cursor:pointer}.fusion-editor .fe-diff pre{max-height:11em;margin:2px 0 8px}.fusion-editor .fe-diff strong{display:block}.fusion-editor [role=alertdialog]{scroll-margin-block:12px}
-.fusion-editor .fe-path{min-width:0;overflow-wrap:anywhere;user-select:all}.fusion-editor h4{font-size:1em;margin:1em 0 .25em}
+/* Isolated to the plugin editor; DSH supplies these semantic aliases for both themes. */
+.fusion-editor {
+  --fe-ink:var(--dsw-alias-label-primary,CanvasText);
+  --fe-muted:var(--dsw-alias-label-secondary,GrayText);
+  --fe-border:var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l2,color-mix(in srgb,CanvasText 20%,Canvas)));
+  --fe-card:var(--dsw-alias-settings-card-fill,Canvas);
+  --fe-field:var(--dsw-alias-bg-module-platform,Canvas);
+  --fe-hover:var(--dsw-alias-interactive-bg-hover,color-mix(in srgb,CanvasText 7%,Canvas));
+  --fe-active:var(--dsw-alias-interactive-bg-active,color-mix(in srgb,CanvasText 12%,Canvas));
+  --fe-action:var(--dsw-alias-button-primary-fill,ButtonText);
+  --fe-action-text:var(--dsw-alias-label-primary-foreground,ButtonFace);
+  --fe-error:var(--dsw-alias-state-error-primary,#aa362b);
+  --fe-warn:var(--dsw-alias-state-warning-primary,#98671c);
+  color:var(--fe-ink);font:inherit;font-size:14px;line-height:1.55;
+  width:100%;max-width:100%;min-width:0;container-type:inline-size;overflow-wrap:anywhere
+}
+.fusion-editor,.fusion-editor *{box-sizing:border-box}
+.fusion-editor h2,.fusion-editor h3,.fusion-editor h4,.fusion-editor p{margin:0}
+.fusion-editor h2{font-size:19px;line-height:28px;font-weight:600}
+.fusion-editor h3{font-size:15px;line-height:23px;font-weight:600}
+.fusion-editor h4{font-size:14px;line-height:22px;font-weight:600}
+.fusion-editor .fe-intro{display:grid;gap:4px;margin-bottom:12px}
+.fusion-editor .fe-intro .fe-hint{margin:0}
+.fusion-editor .fe-help{font-size:12px;color:var(--fe-muted)}
+.fusion-editor .fe-help summary,.fusion-editor .fe-diff summary{cursor:pointer}
+.fusion-editor .fe-help summary{width:fit-content;padding:3px 0}
+.fusion-editor .fe-body{display:grid;gap:12px;margin-top:8px}
+.fusion-editor .fe-grid{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.5fr);align-items:start;gap:12px}
+.fusion-editor .fe-section,.fusion-editor .fe-confirm{min-width:0;padding:16px;border:1px solid var(--fe-border);border-radius:var(--dsw-radius-xl,14px);background:var(--fe-card)}
+.fusion-editor .fe-section>h3:first-child{margin-bottom:10px}
+.fusion-editor .fe-section>h3:not(:first-child),.fusion-editor .fe-section>h4:not(:first-child){margin-top:16px}
+.fusion-editor .fe-section>.fe-name:not(:first-child){font-size:17px;line-height:24px;display:inline;margin:0 6px 0 0}
+.fusion-editor .fe-chip{display:inline-block;vertical-align:2px;border:1px solid var(--fe-border);border-radius:999px;color:var(--fe-muted);font-size:11px;line-height:18px;padding:0 7px}
+.fusion-editor .fe-hint,.fusion-editor .fe-small,.fusion-editor .fe-counter,.fusion-editor .fe-label,.fusion-editor .fe-plugin small{font-size:12px;color:var(--fe-muted);line-height:1.5;overflow-wrap:anywhere}
+.fusion-editor .fe-hint,.fusion-editor .fe-small{margin:5px 0 8px}
+.fusion-editor .fe-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+.fusion-editor .fe-toolbar{margin:0}
+.fusion-editor label.fe-field{display:block;margin:10px 0}
+.fusion-editor label.fe-field>span{display:block;font-size:13px;font-weight:500;margin-bottom:4px}
+.fusion-editor input:not([type=checkbox]),.fusion-editor textarea,.fusion-editor select{font:inherit;color:var(--fe-ink);background:var(--fe-field);border:1px solid var(--fe-border);border-radius:var(--dsw-radius-sm,8px);padding:6px 9px;width:100%;min-width:0;min-height:36px}
+.fusion-editor textarea{resize:vertical;min-height:80px}
+.fusion-editor .fe-prompt{min-height:150px}
+.fusion-editor select option{color:CanvasText;background:Canvas}
+.fusion-editor button{font:inherit;line-height:1.4;color:inherit;background:transparent;border:1px solid var(--fe-border);border-radius:var(--dsw-radius-sm,8px);padding:6px 10px;min-height:34px;max-width:100%;cursor:pointer;text-align:start;overflow-wrap:anywhere}
+.fusion-editor button.fe-primary{background:var(--fe-action);color:var(--fe-action-text);border-color:transparent;font-weight:600}
+.fusion-editor button:hover:not(:disabled):not(.fe-primary){background:var(--fe-hover)}
+.fusion-editor button.fe-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--fe-action))}
+.fusion-editor button:active:not(:disabled):not(.fe-primary){background:var(--fe-active)}
+.fusion-editor :is(button,input,select,textarea):disabled{opacity:.55;cursor:not-allowed}
+.fusion-editor :is(button,input,textarea,select,summary,[tabindex]):focus-visible{outline:2px solid Highlight;outline-offset:2px}
+.fusion-editor .fe-list{max-height:360px;overflow:auto;padding:3px;display:grid;gap:4px}
+.fusion-editor .fe-assistant{display:block;width:100%;border:1px solid transparent;text-align:start}
+.fusion-editor .fe-assistant[aria-pressed=true]{background:var(--fe-hover);border-color:var(--fe-border);box-shadow:inset 3px 0 currentColor;font-weight:600}
+.fusion-editor .fe-label{display:block;font-weight:400;font-size:11px}
+.fusion-editor .fe-plugin{display:flex;gap:9px;align-items:flex-start;border-top:1px solid var(--fe-border);padding:9px 0}
+.fusion-editor .fe-plugin small{display:block}
+.fusion-editor .fe-plugin input{margin:4px 0 0;flex:none}
+.fusion-editor .fe-status{min-height:32px;padding:7px 10px;border-inline-start:3px solid var(--fe-border);border-radius:4px;background:var(--fe-field);color:var(--fe-muted);font-size:12px;line-height:18px}
+.fusion-editor .fe-status[data-state=busy]{border-inline-start-color:var(--dsw-alias-label-primary,Highlight)}
+.fusion-editor .fe-status[data-state=draft],.fusion-editor .fe-warn{border-inline-start:3px solid var(--fe-warn)}
+.fusion-editor .fe-status[data-state=error],.fusion-editor .fe-error{border-inline-start:3px solid var(--fe-error);color:var(--fe-ink)}
+.fusion-editor .fe-warn,.fusion-editor .fe-error{padding-inline-start:9px}
+.fusion-editor .fe-confirm{border:2px solid var(--fe-warn)}
+.fusion-editor .fe-preview{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--fe-border);background:var(--fe-field);padding:10px;border-radius:8px;font:inherit}
+.fusion-editor .fe-counter{display:block;text-align:end;font-size:11px}
+.fusion-editor .fe-history{display:grid;gap:6px}
+.fusion-editor .fe-diff pre{max-height:11em;margin:2px 0 8px}
+.fusion-editor .fe-diff strong{display:block}
+.fusion-editor [role=alertdialog]{scroll-margin-block:12px}
+.fusion-editor .fe-hidden,.fusion-editor [hidden]{display:none!important}
+.fusion-editor .fe-path{min-width:0;max-width:100%;overflow-wrap:anywhere;user-select:all}
+@container(max-width:500px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-section{padding:12px}.fusion-editor .fe-list{max-height:200px}}
+@media(max-width:500px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-list{max-height:200px}}
+@media(forced-colors:active){.fusion-editor .fe-chip,.fusion-editor .fe-assistant[aria-pressed=true]{border-color:Highlight}.fusion-editor button.fe-primary{border:1px solid ButtonText}.fusion-editor .fe-assistant[aria-pressed=true]{border-inline-start-width:4px}}

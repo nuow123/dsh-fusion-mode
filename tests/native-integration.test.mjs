@@ -1,5 +1,5 @@
 // Isolated native test, not a production entry. Use run-native-integration.py on a fresh synthetic stage.
-// Portable 2.2.0 archive installed with the official operations package; only a synthetic home/profile.
+// Portable current archive installed with the official operations package; only a synthetic home/profile.
 // This partial real-host integration checks declaration and scoped assembly;
 // full web/agent lifecycle and browser settings remain independent acceptance.
 import assert from 'node:assert/strict'
@@ -26,7 +26,7 @@ const name=artifactName??'@local/dsh-fusion-mode', installAnchor=path.resolve('n
 const installed=path.join(profile,'node_modules',name)
 const mf=JSON.parse(fs.readFileSync(path.join(installed,'package.json'),'utf8'))
 assert(['@local/dsh-fusion-mode','dsh-fusion-mode'].includes(name))
-assert.equal(mf.name,name);assert.equal(mf.version,'2.2.0')
+assert.equal(mf.name,name);assert.equal(mf.version,'2.3.0')
 assert.equal(mf.engines.dsh,'>=0.3.0-rc.4 <0.5.0-0')
 assert.equal(boot.evaluatePluginCompatibility(mf,{},v),undefined)
 for(const other of ['0.3.0-rc.3','0.5.0-0','0.5.0-alpha.1','0.5.0']){
@@ -98,7 +98,7 @@ async function browserScenario(packageName){
  const row=core.entriesOfSlot('settings.section').find(r=>r.options.id==='fusion-assistants-v2');if(!row)throw Error('missing native section')
  if(row.options.label()!=='融合助手')throw Error('unexpected label')
  const root=rd.createRoot(document.getElementById('root'));root.render(react.createElement(row.component))
- const browserName='QA_NATIVE_BROWSER_'+Date.now();const mounted=!!await until(()=>document.querySelector('h2')?.textContent.includes('Fusion'))
+ const browserName='QA_NATIVE_BROWSER_'+Date.now();const mounted=!!await until(()=>{const headings=document.querySelectorAll('#root h2');return headings.length===1&&headings[0].textContent.trim()==='融合助手'})
  const catalog=!!await until(()=>Array.from(document.querySelectorAll('option')).some(x=>x.value==='standard'))
  const tags=Array.from(document.querySelectorAll('input')).map(x=>x.outerHTML.slice(0,170))
  const btn=document.querySelector('[data-fusion="create"]')||document.querySelector('[data-test="create"]')||Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='新建助手')
