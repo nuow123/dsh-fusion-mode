@@ -5,7 +5,7 @@ spec=importlib.util.spec_from_file_location('matrix',Path(__file__).with_name('s
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Reporting(unittest.TestCase):
  def case(self,rc=0,**overrides):
-  r=dict(version='v',identity='n',success=True,phase='ui',browserVersion=m.PRODUCT,checks=[str(i) for i in range(34)],assertions=34)
+  r=dict(version='v',identity='n',success=True,phase='ui',browserVersion=m.PRODUCT,checks=[str(i) for i in range(24)],assertions=24)
   r.update(overrides);return m.classify(r,rc,'v','n')
  def test_complete(self):self.assertEqual(self.case(),'pass')
  def test_missing_evidence(self):self.assertEqual(m.classify(None,1,'v','n'),'harness-error')
@@ -19,5 +19,5 @@ class Reporting(unittest.TestCase):
  def test_wrong_host(self):self.assertEqual(self.case(version='other'),'invalid-evidence')
  def test_missing_or_duplicate_assertions(self):
   self.assertEqual(self.case(checks=['a'],assertions=1),'invalid-evidence')
-  self.assertEqual(self.case(checks=['a']*34,assertions=34),'invalid-evidence')
+  self.assertEqual(self.case(checks=['a']*24,assertions=24),'invalid-evidence')
 if __name__=='__main__':unittest.main()

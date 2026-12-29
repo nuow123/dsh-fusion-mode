@@ -72,3 +72,6 @@
 @container(max-width:500px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-section{padding:12px}.fusion-editor .fe-list{max-height:200px}}
 @media(max-width:500px){.fusion-editor .fe-grid{grid-template-columns:minmax(0,1fr)}.fusion-editor .fe-list{max-height:200px}}
 @media(forced-colors:active){.fusion-editor .fe-chip,.fusion-editor .fe-assistant[aria-pressed=true]{border-color:Highlight}.fusion-editor button.fe-primary{border:1px solid ButtonText}.fusion-editor .fe-assistant[aria-pressed=true]{border-inline-start-width:4px}}
+
+/* The surrounding sidebar buttons and pin menu belong entirely to DSH. */
+.fusion-main-page{box-sizing:border-box;height:100%;min-height:0;overflow:auto;padding:clamp(12px,3vw,32px)}

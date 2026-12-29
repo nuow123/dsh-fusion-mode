@@ -7,7 +7,7 @@ const raw=fs.readFileSync(file,'utf8')
 assert.equal(raw.split('/*__FUSION_EDITOR_BODY__*/').length,2)
 const modified=raw.replace('/*__FUSION_EDITOR_BODY__*/','function mountFusionEditor(root,options){capture(options.request);return {canLeave:()=>true,destroy(){}}}')
 let send,actual,opts,net=0,row,component,status=200,parsed=0
-const React={useRef:()=>({current:{}}),useEffect:fn=>{fn()},createElement(){}}
+const React={useRef:()=>({current:{ownerDocument:{createElement:()=>({remove(){}})},append(){}}}),useLayoutEffect:fn=>{fn()},createElement(){}}
 const window={addEventListener(){},__ModuleLoader__:{load:r=>{const p=r.factory(()=>React);p.apply({get:()=>({inject:(_,f)=>f(),register:(o,c)=>{row=o;component=c}})})}}}
 const base=new URL('https://local-harness.invalid/mounted/')
 vm.runInNewContext(modified,{window,TextEncoder,JSON,fetch:async(p,o)=>{net++;actual=new URL(p,base);opts=o;return {ok:status===200,status,json:async()=>{parsed++;return {ok:true}}}}, capture:f=>{send=f}})

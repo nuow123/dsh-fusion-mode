@@ -236,15 +236,19 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
   const beforeUnload=event=>{if(!canLeave()){event.preventDefault();event.returnValue=''}}
   win?.addEventListener('beforeunload',beforeUnload)
 
-  const removeLeaveGuard=bindSettingsLeave(shell,(resume)=>{
+  let removeLeaveGuard
+  const bind=()=>bindSettingsLeave(shell,(resume)=>{
     if(!alive||(!busy&&!confirmation&&!hasUnsavedChanges()))return false
     if(busy){setStatus('操作进行中。请等结果，再离开设置。',true);return true}
     if(confirmation){refs.cancel?.focus();return true}
     ask('放弃所有未保存输入并离开？','留下可继续编辑或手动保存。离开会放弃本页各助手及新建输入；不会自动保存、复制或发送。',()=>{
-      if(!resume())setStatus('离开目标已改变，仍留在此页；草稿未改动。',true)
+      if(!resume()){setStatus('离开目标已改变，仍留在此页；草稿未改动。',true);return}
+      // A second surface may remain mounted. Explicit discard applies to the shared draft.
+      if(alive){for(const e of entries.values())e.value=draftOf(e.saved);createDraft=newDraft();render()}
     },{cancel:'留下继续编辑',accept:'放弃并离开',stayFirst:true,pending:'草稿仍在此页。请选择继续编辑或放弃并离开。'})
     return true
   },()=>confirmation?cancelConfirm():false)
+  removeLeaveGuard=bind()
   // All content from records/catalog/imports is rendered as literal text; no HTML interpolation.
   function el(tag,cls,text) {
     const node=doc.createElement(tag); if(cls)node.className=cls
@@ -743,7 +747,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     body.replaceChildren()
     if(!intro.firstChild){
       intro.append(el('h2','','融合助手'),hint('在这里编辑助手；要使用它，请在 DSH 新会话的模式菜单中选择。'))
-      const note=el('details','fe-help');note.append(el('summary','','草稿保存与权限说明'),hint('这里只管理本插件的配置，不改变宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'此宿主没有已验证的切页保护。离开前请手动保存。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
+      const note=el('details','fe-help');note.append(el('summary','','草稿保存与权限说明'),hint('这里只管理本插件的配置，不改变宿主的权限、审批、沙箱或项目指令。'+(removeLeaveGuard?'正常切换设置栏目或关闭时会先询问。':'主页面切换时，本次打开的客户端仅在内存保留草稿；可返回页面继续。')+'强制卸载、刷新或崩溃后不能恢复草稿。'))
       intro.append(note)
     }
     refs.status=status
@@ -914,6 +918,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     ready,
     hasUnsavedChanges,
     canLeave,
+    rebindSurface(){removeLeaveGuard?.();removeLeaveGuard=bind()},
     destroy({force=false}={}){
       if(!alive)return true
       if(!force&&!canLeave()){setStatus('请先完成操作、重读，或保存／主动放弃所有草稿（包括新建输入）后再离页。',true);return false}

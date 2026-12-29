@@ -27,7 +27,7 @@ def classify(report,rc,ver,identity):
   return 'ui-failure'
  if report.get('browserVersion')!=PRODUCT or report.get('phase')!='ui':return 'invalid-evidence'
  checks=report.get('checks',[])
- if len(checks)!=34 or len(checks)!=report['assertions'] or len(checks)!=len(set(checks)):return 'invalid-evidence'
+ if len(checks)!=24 or len(checks)!=report['assertions'] or len(checks)!=len(set(checks)):return 'invalid-evidence'
  return 'pass'
 def run(a):
  stage=a.stage.resolve(strict=True);build=a.build.resolve(strict=True);node=a.node.resolve(strict=True);exe=a.browser.resolve(strict=True)

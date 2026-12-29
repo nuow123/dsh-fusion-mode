@@ -72,89 +72,87 @@ window.__ModuleLoader__.load({
         }catch{/* The normal host reload remains available. Do not retry a successful mutation. */}
       }
     }
-    function settingsWith(onWrite){
-      return function FusionSettings(){
-        const root=React.useRef(null)
-        React.useEffect(()=>{
-          const controller=mountFusionEditor(root.current,{onRecovered:onWrite,request:async body=>{
-            const result=await request(body)
-            if(result?.ok===true&&writes.has(body.action)&&(!body.operationId||
-              (result.operation?.operationId===body.operationId&&result.operation.state==="committed")))void onWrite()
-            return result
-          }})
-          const beforeUnload=event=>{if(!controller.canLeave()){event.preventDefault();event.returnValue=""}}
-          window.addEventListener("beforeunload",beforeUnload)
-          return ()=>{window.removeEventListener("beforeunload",beforeUnload);controller.destroy({force:true})}
-        },[])
-        return React.createElement("div",{ref:root})
-      }
-    }
-    const sectionId="fusion-assistants-v2",shellModule="@deepseek-ai/dsh-client-ui-settings-general"
+    const sectionId="fusion-assistants-v2", shellModule="@deepseek-ai/dsh-client-ui-settings-general"
     const mounted=new WeakSet()
-    // Two ROOT entries share the official shell's registered store handle. The slot
-    // renderer binds its public actions for us. Never call a private resolver, find
-    // a Settings button in the DOM, create another modal, or substitute a launcher.
-    function installShortcut(slots,FusionSettings){
-      if(!["entriesOfSlot","getVersion","subscribe","spec"].every(k=>typeof slots[k]==="function"))return
-      const shellSeat="sidebar.settings",shortcutSeat="sidebar.session.action",section="settings.section"
-      const owner=()=>{const a=slots.entriesOfSlot(shellSeat);return a.length===1&&a[0].module===shellModule?a[0]:undefined}
-      const ours=()=>slots.entriesOfSlot(section).some(r=>r.options.id===sectionId&&r.component===FusionSettings)
-      const version=()=>slots.getVersion(shellSeat)+":"+slots.getVersion(section)
-      const subscribe=fn=>{const a=slots.subscribe(shellSeat,fn),b=slots.subscribe(section,fn);return ()=>{a();b()}}
-      // settings.launcher is a declaration lifetime, NOT a seat we occupy. In
-      // reviewed hosts it exists only within the authorized native Settings shell.
-      return slots.inject("settings.launcher",()=>slots.inject(shortcutSeat,()=>{
-        const shell=owner(),s=slots.spec(shellSeat),f=slots.spec(shortcutSeat)
-        if(!ours()||s?.scope!=="root"||s.kind!=="single"||f?.scope!=="root"||f.kind!=="hoc"||
-           !shell?.store||slots.entriesOfSlot(shortcutSeat).some(r=>r.options.id===sectionId))return ()=>{}
-        let live=true
-        const current=()=>live&&owner()===shell&&ours()
-        function FusionShortcut({wide,actions,useStore}){
-          React.useSyncExternalStore(subscribe,version,version)
-          if(typeof useStore!=="function"||typeof actions?.openSection!=="function")return null
-          const open=useStore(state=>state.open)
-          if(typeof open!=="boolean"||!current())return null
-          return React.createElement("button",{type:"button",className:"fusion-shortcut"+(wide?"":" fusion-shortcut-rail"),
-            "data-fusion":"sidebar-entry","aria-haspopup":"dialog","aria-label":"融合助手设置",title:"融合助手设置",
-            disabled:open,onClick:()=>{if(!open&&current())actions.openSection(sectionId)}},
-            React.createElement("svg",{width:18,height:18,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",
-              strokeWidth:1.65,strokeLinejoin:"round",strokeLinecap:"round","aria-hidden":true,focusable:false},
-              React.createElement("path",{d:"m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"})),
-            wide?React.createElement("span",null,"融合助手"):null)
+    // One editor per authorized client lifetime; never persist private drafts or patch navigation.
+    function surfaceSession(onWrite){
+      let host,editor,live=true,generation=0,panelAllowed=false
+      const seats=[]
+      function drop(){generation++;editor?.destroy({force:true});host?.remove();editor=host=null}
+      function place(){
+        if(!live)return
+        const seat=seats.at(-1)
+        if(!seat){
+          if(editor?.canLeave())drop()
+          else if(host){host.remove();editor?.rebindSurface()}
+          return
         }
-        function SessionActions({children,...props}){
-          return React.createElement("div",{className:"fusion-session-actions"},children,
-            React.createElement(FusionShortcut,props))
+        if(!host)host=seat.ownerDocument.createElement("div")
+        seat.append(host)
+        if(editor){editor.rebindSurface();return}
+        const epoch=generation
+        const current=()=>live&&epoch===generation
+        const notify=()=>{if(current())void onWrite()}
+        editor=mountFusionEditor(host,{onRecovered:notify,request:async body=>{
+          if(!current())return {ok:false,error:{code:"hostUnavailable"}}
+          const result=await request(body)
+          if(current()&&result?.ok===true&&writes.has(body.action)&&(!body.operationId||
+            (result.operation?.operationId===body.operationId&&result.operation.state==="committed")))void onWrite()
+          return result
+        }})
+      }
+      function view(panel){
+        return function FusionView(){
+          const ref=React.useRef(null)
+          React.useLayoutEffect(()=>{
+            if(!live||(panel&&!panelAllowed))return
+            const seat=ref.current
+            // A settings dialog stays above the main page if both mount in the same commit.
+            if(panel)seats.unshift(seat);else seats.push(seat)
+            place()
+            return ()=>{const i=seats.indexOf(seat);if(i>=0)seats.splice(i,1);place()}
+          },[])
+          return React.createElement("div",panel?{ref,className:"fusion-main-page",role:"region","aria-label":"融合助手"}:{ref})
         }
-        const dispose=slots.register({name:shortcutSeat,id:sectionId,order:20,store:shell.store},SessionActions)
-        return ()=>{live=false;dispose()}
-      }))
+      }
+      return {settings:view(false),panel:view(true),allowPanel(){panelAllowed=true},reset(){panelAllowed=false;seats.length=0;drop()},stop(){live=false;seats.length=0;drop()}}
+    }
+    function FusionIcon({size=16}={}){
+      return React.createElement("svg",{width:size,height:size,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",
+        strokeWidth:1.65,strokeLinejoin:"round",strokeLinecap:"round","aria-hidden":true,focusable:false},
+        React.createElement("path",{d:"m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"}))
     }
     function apply(ctx){
       const slots=ctx?.get?.("slots")
-      if(typeof slots?.inject!=="function"||typeof slots?.register!=="function")return
-      if(mounted.has(ctx))return
-      if(typeof ctx.effect==="function")ctx.effect(()=>{mounted.add(ctx);return ()=>mounted.delete(ctx)},"fusion-editor: client lifetime")
-      const FusionSettings=settingsWith(rosterNotifier(ctx,slots))
-      slots.inject("settings.section",()=>{
-        const dispose=slots.register({name:"settings.section",id:sectionId,order:21,label:()=>"融合助手"},FusionSettings)
-        const off=installShortcut(slots,FusionSettings)
-        return ()=>{off?.();dispose?.()}
+      if(typeof slots?.inject!=="function"||typeof slots?.register!=="function"||mounted.has(ctx))return
+      mounted.add(ctx)
+      const onWrite=rosterNotifier(ctx,slots)
+      const off=slots.inject("settings.section",()=>{
+        // Settings remains usable on older reviewed hosts without the optional native panel.
+        if(slots.entriesOfSlot?.("settings.section").some(r=>r.options.id===sectionId))return
+        const session=surfaceSession(onWrite)
+        const settings=slots.register({name:"settings.section",id:sectionId,order:21,label:()=>"融合助手"},session.settings)
+
+        const gate=slots.inject("settings.launcher",()=>{
+          const entries=k=>slots.entriesOfSlot?.(k)??[]
+          const shell=entries("sidebar.settings")
+          if(shell.length!==1||shell[0].module!==shellModule||!shell[0].store)return
+          const exact=(k,kind)=>slots.spec?.(k)?.kind===kind&&slots.spec(k).scope==="root"
+          return slots.inject("main",()=>slots.inject("sidebar.panellist",()=>{
+            if(!exact("main","keyed")||!exact("sidebar.panellist","list")||
+               entries("main").some(r=>r.options.key===sectionId)||entries("sidebar.panellist").some(r=>r.options.id===sectionId))return
+            session.allowPanel()
+            const page=slots.register({name:"main",key:sectionId},session.panel)
+            let icon
+            try{icon=slots.register({name:"sidebar.panellist",id:sectionId,order:22,label:()=>"融合助手"},FusionIcon)}
+            catch(e){session.reset();page?.();throw e}
+            return ()=>{icon?.();page?.();session.reset()}
+          }))
+        })
+        return ()=>{session.stop();gate?.();settings?.()}
       })
+      if(typeof ctx.effect==="function")ctx.effect(()=>()=>{off?.();mounted.delete(ctx)},"fusion-editor: client lifetime")
     }
     return {apply,inject:["slots"]}
-  },
-  // Installed/scoped/uninstalled by the same DSH stylesheet loader as the sidebar.
-  meta:()=>({stylesheets:{"fusion/sidebar.css":{text:()=>`
-    [data-slot="sidebar.session.action"]:has(.fusion-session-actions){flex:1 1 auto;width:100%;min-width:0}
-    .fusion-session-actions{display:flex;flex-direction:column;gap:4px;width:100%;min-width:0}
-    .fusion-shortcut{width:100%;box-sizing:border-box;display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,10px);max-width:100%;min-height:36px;border:0;border-radius:var(--dsw-radius-md,10px);background:transparent;color:var(--dsw-alias-label-primary,CanvasText);font:inherit;font-size:14px;line-height:22px;margin:2px 0;padding:0 var(--dsh-sidebar-row-padding,12px);cursor:pointer}
-    .fusion-shortcut svg{flex:none}.fusion-shortcut span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-    .fusion-shortcut-rail{min-width:36px;width:36px;align-self:center;height:36px;justify-content:center;padding:0}
-    .fusion-shortcut:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
-    .fusion-shortcut:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,ButtonFace)}
-    .fusion-shortcut:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,ButtonFace)}
-    .fusion-shortcut:disabled{cursor:default}
-    @media(forced-colors:active){.fusion-shortcut{border:1px solid ButtonText}}
-  `}}})
+  }
 })

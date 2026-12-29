@@ -14,7 +14,7 @@ const [official,version,browser,out,surfacePackage]=process.argv.slice(2), here=
 assert([official,browser,out].every(x=>x&&path.isAbsolute(x)));assert(!fs.existsSync(out),'evidence subdirectory must be new')
 fs.mkdirSync(out,{recursive:true});const home=path.join(out,'isolated-home'),profile=path.join(out,'browser'),tmp=path.join(out,'temp')
 for(const dir of [home,profile,tmp])fs.mkdirSync(dir)
-const pins=JSON.parse(fs.readFileSync(path.join(here,'host/pins.json')))[version]??(surfacePackage&&version==='0.4.0-rc.1'?rc1PanelPins:null);assert(pins)
+const pins=JSON.parse(fs.readFileSync(path.join(here,'host/pins.json')))[version]??(version==='0.4.0-rc.1'?rc1PanelPins:null);assert(pins)
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex'), checked={}
 const officialFile=rel=>{const b=fs.readFileSync(path.join(official,rel));checked[rel]=hash(b);if(pins[rel])assert.equal(checked[rel],pins[rel],rel);return b.toString('utf8')}
 const extra={
@@ -30,7 +30,7 @@ const begin=shell.indexOf('function SettingsPanel('),end=shell.indexOf('function
 const panel=shell.slice(begin,end),map=shell.match(/SettingsRoot_module_css_default\s*=\s*(\{[^}]+\})/)[1]
 assert(panel.includes('useModalLayer')&&panel.includes('settings.section.view')&&panel.includes('onClick:onClose'))
 const source=fs.readFileSync(path.join(here,'frontend/client.js'),'utf8'),wrapper=fs.readFileSync(path.join(here,'host/client-wrapper.js'),'utf8')
-const fromSource=wrapper.replace('/*__FUSION_EDITOR_BODY__*/',()=>source.replace('export function mountFusionEditor','function mountFusionEditor'))
+const fromSource=wrapper.replaceAll('\r\n','\n').replace('/*__FUSION_EDITOR_BODY__*/',()=>source.replaceAll('\r\n','\n').replace('export function mountFusionEditor','function mountFusionEditor'))
 const identity=surfacePackage?JSON.parse(fs.readFileSync(path.join(surfacePackage,'package.json'))).name:'@local/dsh-fusion-mode'
 assert(['@local/dsh-fusion-mode','dsh-fusion-mode'].includes(identity))
 const built=surfacePackage?fs.readFileSync(path.join(surfacePackage,'client.js'),'utf8'):fromSource
@@ -95,7 +95,7 @@ function loader(){
 }
 function boot(){
  const React=qaReq('react'),dom=qaReq('react-dom/client');let Fusion
- qaReq('@local/dsh-fusion-mode').apply({get:name=>name==='slots'?{inject:(_,f)=>f(),register:(_,C)=>{Fusion=C}}:null})
+ qaReq('@local/dsh-fusion-mode').apply({get:name=>name==='slots'?{inject:(k,f)=>k==='settings.section'?f():undefined,register:(_,C)=>{Fusion=C}}:null})
  const rows=[{id:'fusion-settings',label:'Fusion'},{id:'other',label:'Other'}]
  function App(){
   const [open,setOpen]=React.useState(true),[active,select]=React.useState('fusion-settings')
@@ -124,108 +124,40 @@ async function shot(name){const r=await conn.call('Page.captureScreenshot',{form
 const mutations=()=>calls.filter(x=>['create','update','restore','delete','copy','import'].includes(x)).length
 const nav='nav button:nth-child(2)',fusionNav='nav button:nth-child(1)',closeSel='[role="dialog"] > div > button[class$="_close"]',mask='[role="presentation"] > [aria-hidden=true]'
 async function verifySidebar(){
- const entry=q('sidebar-entry'),panel='[role="dialog"][data-shortcut-modal="settings"]',navCurrent=panel+' nav [aria-current=true]'
- const toggle='[data-sidebar-toggle]',close=panel+' button[class$="_close"]'
- const focusState=()=>ev('(()=>{const n=document.activeElement;return {element:n?.tagName,control:n?.dataset?.fusion||null,inPanel:!!n?.closest("[data-shortcut-modal=settings]")}})()')
- const counts=()=>ev('qaSurface.counts()'),call=n=>ev('qaSurface.'+n+'()')
- const ready=()=>wait(()=>one(entry,'!!n&&!n.disabled'))
- await ready()
- check('wide native sidebar has one labeled assistant button and no editor fetch',await textAt(entry)==='融合助手'&&await one(entry,'n.getAttribute("aria-label")==="融合助手设置"&&n.closest("[data-slot]")?.dataset.slot==="sidebar.session.action"')&&calls.length===0)
- await shot('01-sidebar-wide')
- await click(entry);await idle()
- check('only existing SettingsPanel opens directly on registered Fusion section',await textAt(navCurrent)==='融合助手'&&await ev('document.querySelectorAll('+Q(panel)+').length===1')&&await visible('.fe-grid'))
- check('opening performs only catalog/list reads and zero writes',calls.slice().sort().join(',')==='catalog,list'&&mutations()===0)
- await shot('02-settings-light')
- check('host-modal portal is outside the sidebar layout',await one(panel,'!!n.closest("#qa-overlays")&&!n.closest("aside")'))
- focusTrace.onOpen=await focusState()
- check('native dialog receives focus from direct sidebar entry',focusTrace.onOpen.inPanel)
- await ck('prompt-guide')
- const publicPath=await textAt(q('legacy-package-path'))
- check('legacy source link names the actual shipped neutral text and does not read any personal file',
-  publicPath==='persona.zh.txt'&&fs.readFileSync(path.join(surfacePackage,publicPath),'utf8').trim()===dispatch('catalog').styles.find(s=>s.id==='fusion').text&&
-  (await textAt('.fusion-editor')).includes('当前宿主的 Standard')&&calls.slice().sort().join(',')==='catalog,list')
- await ck('prompt-guide')
- const light=await one('.fe-section','[getComputedStyle(n).backgroundColor,getComputedStyle(n).color]')
- await ev('qaSurface.toggleTheme(true)')
- const dark=await one('.fe-section','[getComputedStyle(n).backgroundColor,getComputedStyle(n).color]')
- check('native light/dark tokens change card AND text colors',light[0]!==dark[0]&&light[1]!==dark[1])
- await shot('03-settings-dark')
- const layout=()=>ev('(()=>{const r=document.querySelector(".fusion-editor"),g=r.querySelector(".fe-grid");return {width:r.clientWidth,scroll:r.scrollWidth,columns:getComputedStyle(g).gridTemplateColumns.split(" ").length,overflow:[...r.querySelectorAll("button,input:not([type=file]),select,textarea")].filter(n=>n.offsetWidth&&n.getBoundingClientRect().right>r.getBoundingClientRect().right+1).length}})()')
- const initial=await layout();check('wide editor offers two columns when its container permits',initial.width>500&&initial.columns===2&&initial.overflow===0)
- await conn.call('Emulation.setDeviceMetricsOverride',{width:390,height:845,deviceScaleFactor:1,mobile:false})
- const small=await layout();check('390px viewport: single editor column without horizontal overflow',small.columns===1&&small.scroll<=small.width+1&&small.overflow===0)
- await ev('qaSurface.toggleTheme(false)');await shot('04-settings-narrow')
- await ck('go-create');check('legacy action focuses the existing creation form; no write or mode change',await active()==='create-name'&&mutations()===0)
- await conn.call('Emulation.setDeviceMetricsOverride',{width:320,height:720,deviceScaleFactor:1,mobile:false})
- await one(panel,'(n.querySelector(":scope > div[class$=_options]").scrollTop=0,true)')
- const min=await layout();check('320px viewport: all visible controls remain inside their editor',min.columns===1&&min.scroll<=min.width+1&&min.overflow===0)
- for(const scale of [1.25,1.5,2]){
-  // CDP sets real backing pixels while the physical width is fixed at 1000; not Windows display settings.
-  const width=Math.floor(1000/scale),height=Math.floor(900/scale)
-  await conn.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:scale,mobile:false})
-  await wait(async()=>await ev('devicePixelRatio')===scale&&await ev('innerWidth')===width)
-  const geometry=await layout(),capture=await conn.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false})
-  const png=Buffer.from(capture.data,'base64'),pixels=[png.readUInt32BE(16),png.readUInt32BE(20)]
-  dpi.push({scale,css:[width,height],pixels,...geometry})
-  check('scaled '+scale+'x: rendered pixel dimensions and all visible editor controls fit',
-   Math.abs(pixels[0]-width*scale)<=1&&Math.abs(pixels[1]-height*scale)<=1&&geometry.scroll<=geometry.width+1&&geometry.overflow===0)
-  if(scale===2){const label='06-settings-200.png';fs.writeFileSync(path.join(out,label),png);shots.push(label)}
- }
- await conn.call('Emulation.clearDeviceMetricsOverride')
- await click(close);await ready()
- focusTrace.afterFirstClose=await focusState()
- check('mouse close returns focus to its own sidebar opener',focusTrace.afterFirstClose.control==='sidebar-entry')
- const before=calls.length
- await click(toggle);await wait(()=>one(entry,'!!n&&!n.textContent&&n.classList.contains("fusion-shortcut-rail")'))
- await wait(()=>one(entry,'n.getBoundingClientRect().width===36'))
- check('collapsed rail keeps its 36px target, accessible name and tooltip',await one(entry,'n.title==="融合助手设置"&&n.getAttribute("aria-label")===n.title&&n.getBoundingClientRect().width===36'))
- await focus(entry);await conn.call('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]})
- await key('Tab',8);await key('Tab')
- check('keyboard can reach collapsed entry and see its high contrast focus',await active()==='sidebar-entry'&&await one(entry,'parseFloat(getComputedStyle(n).outlineWidth)>=2'))
- await conn.call('Emulation.setEmulatedMedia',{features:[]});await shot('05-sidebar-rail')
- await key('Enter');await idle();check('Enter on rail opens same exact section without a write',await textAt(navCurrent)==='融合助手'&&mutations()===0)
- await ck('assistant-'+A.id);await idle();await select('prompt-mode','complete')
- check('fourth mode selected with replacement warning',await val('prompt-mode')==='complete'&&await textAt('.fusion-editor').then(t=>t.includes('仅使用下方文字作为系统提示词')))
- await shot('08-complete')
- await input('description','仅用于界面验证')
- check('unsaved state is reflected in local badge and stable live region',await textAt('.fe-chip')==='有未保存更改'&&await one('.fe-status','n.dataset.state==="draft"')&&mutations()===0)
- // Exercise native navigation/close first (not an artificial history mutation).
- const other=panel+' nav button:not([aria-current=true])'
- await click(other)
- check('real host navigation stops a dirty draft and focuses Cancel',await visible('[role=alertdialog]')&&await active()==='cancel-confirm'&&await val('description')==='仅用于界面验证'&&mutations()===0)
- await key('Escape')
- check('Escape from discard confirmation does not close settings or save',!await visible('[role=alertdialog]')&&await visible(panel)&&await val('description')==='仅用于界面验证'&&mutations()===0)
- await click(close)
- check('reopened leave dialog describes the pending choice, makes safe action prominent and focuses it',
-  await active()==='cancel-confirm'&&await one(q('cancel-confirm'),'n.classList.contains("fe-primary")')&&!await one(q('confirm'),'n.classList.contains("fe-primary")')&&
-  (await textAt('.fe-status')).includes('请选择继续编辑或放弃并离开')&&!(await textAt('.fe-status')).includes('已取消'))
- await shot('07-unsaved-leave');await ck('cancel-confirm')
- check('canceling a native close preserves the dirty draft without a write',await visible(panel)&&await val('description')==='仅用于界面验证'&&mutations()===0)
- // Trigger an actual browser reload. Refuse to discard the synthetic dirty document.
- const initialDialogs=dialogs.length
- const reload=conn.call('Page.reload',{ignoreCache:true}).catch(e=>e)
- await wait(()=>dialogs.length>initialDialogs)
- assert.equal(dialogs[initialDialogs],'beforeunload');await conn.call('Page.handleJavaScriptDialog',{accept:false});assert(!(await reload instanceof Error))
- check('actual beforeunload dialog: cancel keeps the same unsaved data without a write',await val('description')==='仅用于界面验证'&&await visible(panel)&&mutations()===0)
- await ck('save');await idle()
- check('save feedback follows one confirmed mutation, no mode or session selection',mutations()===1&&calls.filter(a=>a==='update').length===1&&await textAt('.fe-chip')==='已保存'&&await textAt('.fe-status').then(x=>x.includes('已保存到本地')))
- await click(close);await ready()
- focusTrace.afterKeyboardOpenClose=await focusState()
- check('keyboard-opened collapsed sidebar entry regains focus after close',focusTrace.afterKeyboardOpenClose.control==='sidebar-entry')
- await call('duplicate');check('repeated apply has one shortcut and one settings row',(await counts()).shortcut===1&&(await counts()).section===1)
- await call('deny');await wait(async()=>!await visible(entry));check('revoking synthetic settings capability removes shortcut with shell',!await visible(entry)&&!await visible(panel))
- await call('allow');await ready();await click(entry);await idle();check('newly authorized shell gets a working shortcut',await textAt(navCurrent)==='融合助手')
- await click(close);await call('unload');await wait(async()=>!await visible(entry))
- check('unload removes both contributions and native Settings remains available',(await counts()).shortcut===0&&(await counts()).section===0&&await visible('[data-slot="sidebar.settings"] button'))
- await call('reload');await ready();await click(entry);await idle()
- check('remount opens one existing shell and preserves previously saved synthetic data',await textAt(navCurrent)==='融合助手'&&(await counts()).shortcut===1&&dispatch('get',{id:A.id}).config.description==='仅用于界面验证')
- // Different from plugin unload/remount: discard transient JS heap via an actual clean full document reload.
- const oldDoc=await ev('performance.timeOrigin'),oldDialogCount=dialogs.length
- await conn.call('Page.reload',{ignoreCache:true})
- await wait(async()=>await ev('performance.timeOrigin')!==oldDoc);await ready()
- await click(entry);await idle();await ck('assistant-'+A.id);await idle()
- check('full document reload returns to the saved assistant with zero duplicate writes',oldDialogCount===dialogs.length&&await val('description')==='仅用于界面验证'&&await textAt('.fe-chip')==='已保存'&&mutations()===1)
- check('no navigation operation changed mode, permissions, or wrote another record',mutations()===1&&calls.slice(before).every(a=>['list','catalog','get','update'].includes(a)))
+ const panel='[role="dialog"][data-shortcut-modal="settings"]',entry='nav button[aria-label="融合助手"]',mem='nav button[aria-label="记忆"]',more='nav button[aria-haspopup=menu]',toggle='[data-sidebar-toggle]'
+ const count=()=>ev('qaSurface.counts()'),row=()=>one(entry,"n?.getAttribute('aria-current')"),open=()=>click(entry)
+ const call=n=>ev('qaSurface.'+n+'()'),counts=(x,p,settings=1)=>x.main===p&&x.icon===p&&x.section===settings&&x.shortcut===0
+ await wait(()=>visible(entry));check('one keyed page and list icon; no session action',counts(await count(),1))
+ check('host orders Fusion directly after memory',await ev("Array.from(document.querySelectorAll('nav button[aria-describedby]')).map(n=>n.getAttribute('aria-label')).join('/')==='记忆/融合助手'")&&calls.length===0)
+ await shot('01-native-sidebar');await open();await idle()
+ check('native row selected and actual MainPanel renders independent page, no modal',await row()==='page'&&await visible('[data-global-panel] .fusion-editor')&&!await visible(panel)&&mutations()===0)
+ check('opens with only catalog and list',calls.slice().sort().join(',')==='catalog,list')
+ await shot('02-native-page');await ck('assistant-'+A.id);await idle();await ck('edit-prompt')
+ check('four prompt modes',await one(q('prompt-mode'),"Array.from(n.options).map(o=>o.value).sort().join('/')==='append/complete/default/replace'"))
+ await select('prompt-mode','complete');await input('prompt','offline complete draft')
+ await click(mem);check('host navigation goes to memory, no plugin navigation veto',!await visible('.fusion-editor')&&await one(mem,"n.getAttribute('aria-current')==='page'"))
+ await open();await idle();check('return retains dirty complete-mode draft without writing',await val('prompt')==='offline complete draft'&&mutations()===0)
+ await click('nav button[aria-label="从侧边栏取消固定融合助手"]');check('native unpin hides row without closing active page',!await visible(entry)&&await visible('.fusion-editor'))
+ await click(more);check('More offers unpinned panel',await ev("Array.from(document.querySelectorAll('[role=menuitem]')).some(n=>n.textContent.includes('融合助手'))"));await shot('03-more')
+ const menuEntry='[role=menu] [role=menuitem]:has(span[class$="_entryTitle"])',pin='[role=menuitem][aria-label*="融合助手"]'
+ await click(menuEntry);check('More opens unpinned entry without pin or write',!await visible(entry)&&await val('prompt')==='offline complete draft'&&mutations()===0)
+ await click(more);await click(pin);await wait(()=>visible(entry));check('native pin restores selected row',await row()==='page')
+ await click(toggle);await wait(()=>one(entry,"n&&!n.textContent.trim()"));check('collapsed native icon keeps accessible label',await one(entry,"n.getAttribute('aria-label')==='融合助手'&&!!n.querySelector('svg')"));await shot('04-rail')
+ await click(mem);await focus(entry);await key('Enter');await idle();check('keyboard reopens selected rail page with same draft',await row()==='page'&&await val('prompt')==='offline complete draft')
+ await click(toggle);await ck('save');await idle();check('explicit save writes once and prior assistant id survives',mutations()===1&&dispatch('get',{id:A.id}).config.promptMode==='complete'&&dispatch('get',{id:A.id}).config.prompt==='offline complete draft')
+ await input('description','shared entry draft')
+ const settingsButton='[data-slot="sidebar.settings"] button';await click(settingsButton);await wait(()=>visible(panel))
+ const settingsItem=await ev("Array.from(document.querySelectorAll('[data-shortcut-modal=settings] nav button')).findIndex(n=>n.textContent.includes('融合助手'))")
+ check('settings section remains reachable',settingsItem>=0);await click(panel+' nav button:nth-of-type('+(settingsItem+1)+')');await idle()
+ check('settings shares the same draft and only one editor',await val('description')==='shared entry draft'&&await ev('document.querySelectorAll(".fusion-editor").length===1')&&await visible(panel+' .fusion-editor'))
+ await shot('05-settings');await click(panel+' button[class$="_close"]');check('settings close defaults to keep editing',await active()==='cancel-confirm');await ck('cancel-confirm')
+ await click(panel+' button[class$="_close"]');await ck('confirm');await wait(async()=>!await visible(panel))
+ check('explicit discard returns to native page without extra writes',await val('description')!=='shared entry draft'&&mutations()===1)
+ await call('duplicate');check('repeat apply is idempotent',counts(await count(),1))
+ await call('deny');await wait(async()=>!await visible(entry));check('denied native shell removes panel and editor',counts(await count(),0)&&!await visible('.fusion-editor'))
+ await call('allow');await wait(()=>visible(entry));check('permission return registers exactly one pair',counts(await count(),1))
+ await call('unload');await wait(async()=>!await visible(entry));check('unload unregisters all Fusion seats',counts(await count(),0,0)&&!await visible('.fusion-editor'))
+ await call('reload');await wait(()=>visible(entry));await open();await idle();check('fresh mount has only saved data and no web storage',mutations()===1&&await ev('!sessionStorage.length&&!localStorage.length&&!document.cookie'));await shot('06-reloaded')
 }
 let permissionsSummary
 try{

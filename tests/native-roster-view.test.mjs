@@ -12,10 +12,10 @@ function rig({module=native,ambiguous=false,extraMain=false,resp=()=>({ok:true})
   const make=(id)=>{if(!seats.has(id)){let value={current:id??"standard",busy:false,introduce:true,error:{reason:"preserve"},options:[{id:"standard"}]};seats.set(id,{getSnapshot:()=>value,set(n){if(failStore)throw Error();value=n}})}return seats.get(id)};
   const sessions={list:{getSnapshot:()=>({byId:{s1:{id:"s1",blank:true,retainedBy:{mainView:1}},old:{id:"old",blank:false,retainedBy:{mainView:1}},hidden:{id:"hidden",blank:true,retainedBy:{mainView:0}},...(extraMain?{s2:{id:"s2",blank:true,retainedBy:{mainView:1}}}:{})}})},binding:id=>id==="s1"||id==="s2"?{}:undefined};
   const slot={module,inject:id=>{faces.push(id);return {hooks:{agentPresetSeat:make(id)},load(){invalid++},select(){invalid++}}}};
-  const slots={entriesOfSlot:k=>{assert.equal(k,"conversation.hero.agentPreset");return ambiguous?[slot,slot]:[slot]},inject:(k,fn)=>fn(),register:(row,c)=>{component=c}};
+  const slots={entriesOfSlot:k=>{if(k!=="conversation.hero.agentPreset")return [];return ambiguous?[slot,slot]:[slot]},inject:(k,fn)=>fn(),register:(row,c)=>{component=c}};
   const remote={agentPresets:{list:read,select:()=>{invalid++}}};
-  const react={useRef:()=>({current:{}}),useEffect:fn=>{fn()},createElement(){}};
-  const ctx={inject:(needs,fn)=>{assert.equal(get(needs),get(["remote","remote.agentPresets","sessions"]));fn({remote,sessions,effect(){}})},get:k=>({slots,remote,sessions})[k],effect:fn=>{stop=fn()}};
+  const react={useRef:()=>({current:{ownerDocument:{createElement:()=>({remove(){}})},append(){}}}),useLayoutEffect:fn=>{fn()},createElement(){}};
+  const ctx={inject:(needs,fn)=>{assert.equal(get(needs),get(["remote","remote.agentPresets","sessions"]));fn({remote,sessions,effect(){}})},get:k=>({slots,remote,sessions})[k],effect:fn=>{const off=fn(),old=stop;stop=()=>{off?.();old?.()}}};
   const window={addEventListener(){},removeEventListener(){},__ModuleLoader__:{load:r=>r.factory(()=>react).apply(ctx)}};
   vm.runInNewContext(src.replace(macro,'function mountFusionEditor(r,o){take(o.request);return {canLeave:()=>true,destroy(){}}}'),
     {window,TextEncoder,take:fn=>{send=fn},fetch:async(_p,o)=>{requests.push(o);return {ok:true,json:async()=>resp()}}});

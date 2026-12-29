@@ -1,4 +1,14 @@
-# 融合助手侧栏 / 设置页：离线复验
+# 2.4.1：原生面板
+
+实际样本为 DSH Desktop 0.4.0-rc.1 的静态包。原生 SidebarRoot、PanelRow、More、EntryMenu、SettingsRoot 与 MainPanel（原函数）在独立无界面浏览器中运行；账户、服务、布局状态绑定及记忆页面使用隔离替身。测试不启动 Electron。记忆页面仅供合成导航，凭本机 dsh-memory-keeper 0.4.0 的注册代码核对 ID 和排序，不执行记忆插件、不读记忆。
+
+- sidebar.panellist 是 root/list，id 为 fusion-assistants-v2、order 22，图标组件只画图。记忆的 order 21。main 是 root/keyed，key 与图标 id 一致。设置注册独立保留。
+- settings.launcher 属于已核验的原生设置模块及授权作用域；缺授权、形状不匹配、撞 ID 都不新增主页面/侧栏。实际读写始终经过同一受保护的 API。
+- 切到另一面板时，内存保留未完成操作及草稿。设置和主页面交接同一编辑器；撤权及卸载销毁，无持久存储和跨窗口同步。跨客户端依然按修订号检测冲突。
+- 复验：从两个 2.4.1 tgz 分别解包，在全新隔离账号目录用 Node 24.22.3 运行 tests/frontend-usability.browser.mjs <已校验官方 @deepseek-ai 目录> 0.4.0-rc.1 <浏览器绝对路径> <全新证据目录> <解包根目录>。每次独占空 profile，网络仅用于 loopback 测试。Chrome 无独占调试回执时不附着到其他实例；可改用已核验的 Edge。截图及摘要见 result.json。
+- 以下为旧版历史操作，不是当前入口或本次实测保证。
+
+## 历史 2.3.0：原自制入口（已移除）
 
 入口是 DSH 左侧栏「新会话」下方的「融合助手」。收起时显示同名图标，Enter 可打开同一个设置区；原「设置 → 融合助手」保留。只改插件界面，不切换会话或改变模式、权限、个人设置。宿主没有经过授权的原生设置壳、没有合适的 root 插槽或有其他插件占据同名位置时，不创建替代入口。
 

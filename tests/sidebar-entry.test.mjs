@@ -1,46 +1,25 @@
-// Fast negative/lifecycle checks for unknown, shadowed and unloaded hosts.
-import {test} from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import fs from 'node:fs'
-const wrapper=fs.readFileSync(new URL('../host/client-wrapper.js',import.meta.url),'utf8')
-const seat='sidebar.settings',section='settings.section',sessionAction='sidebar.session.action',id='fusion-assistants-v2'
-function rig({kind='hoc',module='@deepseek-ai/dsh-client-ui-settings-general',ambiguous=false,allow=true,store={},preoccupied=false}={}){
- const rows=new Map(),shell={module,store},calls=[],effects=[],shells=ambiguous?[shell,shell]:[shell]
- rows.set(seat,shells);if(preoccupied)rows.set(sessionAction,[{options:{id},component:()=>null,module:'other'}])
- const get=k=>rows.get(k)??[]
- const slots={spec:k=>({scope:'root',kind:k===seat?'single':kind}),entriesOfSlot:get,getVersion:()=>1,subscribe:()=>()=>{},
-  inject:(k,fn)=>k==='settings.launcher'&&!allow?()=>{}:fn(),
-  register:(options,component)=>{const r={options,component,module:'@local/dsh-fusion-mode',store:options.store}
-   rows.set(options.name,[...get(options.name),r]);return()=>rows.set(options.name,get(options.name).filter(x=>x!==r))}}
- const React={createElement:(type,props,...kids)=>({type,props,kids}),useSyncExternalStore:(_f,get)=>get()}
- const ctx={get:()=>slots,effect:fn=>{const off=fn();effects.push(off);return off}}
- let mod;const window={__ModuleLoader__:{load:r=>mod=r.factory(()=>React)}}
- vm.runInNewContext(wrapper,{window,fetch:()=>{throw Error('unexpected network')}})
+const src=fs.readFileSync(new URL('../host/client-wrapper.js',import.meta.url),'utf8')
+const id='fusion-assistants-v2',list='sidebar.panellist',main='main',section='settings.section',shell='sidebar.settings'
+function rig(custom={}){
+ const rows=new Map(),effects=[],get=k=>rows.get(k)??[],decl={main:'keyed',[list]:'list'}
+ rows.set(shell,custom.owner===false?[]:[{module:'@deepseek-ai/dsh-client-ui-settings-general',store:{}}])
+ if(custom.collision)rows.set(custom.collision,[{options:{id,key:id},module:'another'}])
+ let calls=0
+ const slots={spec:k=>({scope:custom.scope??'root',kind:custom.bad===k?'single':decl[k]}),entriesOfSlot:get,
+  inject:(k,fn)=>k===custom.absent?()=>{}:fn(),register:(o,c)=>{const r={options:o,component:c};rows.set(o.name,[...get(o.name),r]);return ()=>rows.set(o.name,get(o.name).filter(x=>x!==r))}}
+ const ctx={get:()=>slots,effect:fn=>{effects.push(fn())}};let mod
+ vm.runInNewContext(src,{window:{__ModuleLoader__:{load:r=>mod=r.factory(()=>({}))}},fetch(){calls++;throw Error()}})
  mod.apply(ctx)
- const entry=()=>get(sessionAction).find(r=>r.module==='@local/dsh-fusion-mode')
- const button=(wide=true,open=false,actions={openSection:s=>calls.push(s)})=>{
-   const row=entry()?.component({children:'native-new',wide,actions,useStore:fn=>fn({open})})
-   if(!row)return
-   assert.equal(row.kids[0],'native-new')
-   return row.kids[1].type(row.kids[1].props)
- }
- return {get,rows,ctx,mod,entry,button,calls,effects,shell}
+ return {own:k=>get(k).filter(r=>!r.module),get,ctx,mod,stop:()=>effects.reverse().forEach(f=>f?.()),calls:()=>calls}
 }
-for(const [label,opts] of [['denied shell',{allow:false}],['substitute module',{module:'other'}],['ambiguous owner',{ambiguous:true}],['absent handle',{store:null}],['changed session slot kind',{kind:'single'}],['another owner already occupies our id',{preoccupied:true}]]){
- test(label+': editor remains in native settings; no extra button or external request',()=>{const r=rig(opts);assert.equal(r.get(section).length,1);assert.equal(r.entry(),undefined);assert.deepEqual(r.calls,[])})
+for(const [why,opt] of Object.entries({denied:{absent:'settings.launcher'},noMain:{absent:main},noList:{absent:list},foreignShell:{owner:false},badMain:{bad:main},badList:{bad:list},wrongScope:{scope:'session'},occupiedMain:{collision:main},occupiedIcon:{collision:list}})){
+ test(why+': settings only; no custom button or network',()=>{const r=rig(opt);assert.equal(r.own(main).length,0);assert.equal(r.own(list).length,0);assert.equal(r.own(section).length,1);assert.equal(r.get('sidebar.session.action').length,0);assert.equal(r.calls(),0)})
 }
-test('shared handle, exact section, narrow semantics, inert while already open',()=>{
- const r=rig();assert.equal(r.entry().store,r.shell.store);assert.equal(r.button().type,'button')
- assert.equal(r.button(false).props.title,'融合助手设置');assert.equal(r.button(false).kids.at(-1),null)
- assert.equal(r.button(true,true).props.disabled,true);r.button(true,true).props.onClick();assert.deepEqual(r.calls,[])
- r.button().props.onClick();assert.deepEqual(r.calls,[id]);assert.equal(r.button(true,false,{}),null)
-})
-test('do not invoke a stale or shadowed shell, or an editor no longer present',()=>{
- const r=rig(),stale=r.button();r.rows.set(seat,[{module:'other',store:r.shell.store}])
- stale.props.onClick();assert.deepEqual(r.calls,[]);assert.equal(r.button(),null)
- r.rows.set(seat,[r.shell]);r.rows.set(section,[]);stale.props.onClick();assert.deepEqual(r.calls,[])
-})
-test('repeated apply in same native context preserves one editor/entry',()=>{
- const r=rig();r.mod.apply(r.ctx);assert.equal(r.get(section).length,1);assert.equal(r.get(sessionAction).length,1)
-})
+test('same keyed page and list id/order, no DOM shortcut; repeated apply and disposal',()=>{const r=rig();r.mod.apply(r.ctx)
+ assert.equal(r.own(main).length,1);assert.equal(r.own(main)[0].options.key,id);assert.equal(r.own(list).length,1);assert.equal(r.own(list)[0].options.id,id);assert.equal(r.own(list)[0].options.order,22)
+ assert.equal(r.own(section).length,1);assert.equal(r.get('sidebar.session.action').length,0);r.stop();for(const k of [main,list,section])assert.equal(r.own(k).length,0);assert.equal(r.calls(),0)})
+test('occupied settings id is not taken from another plugin',()=>{const r=rig({collision:section});for(const k of [list,main,section])assert.equal(r.own(k).length,0);assert.equal(r.calls(),0)})
