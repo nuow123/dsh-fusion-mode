@@ -167,8 +167,11 @@ test('ported Windows rename retry handles retryable codes only',()=>{
   assert.throws(()=>renameWithRetry('a','b',{rename(){throw Object.assign(new Error(),{code:'ENOENT'})},sleep(){assert.fail()}}),{code:'ENOENT'})
 })
 
-test('Built-in Fusion keeps product and model labels out of the prompt', async () => {
+test('Built-in prompts keep product and model labels out of the prompt', async () => {
   const {STYLE_PRESETS} = await import('../backend/styles.mjs')
-  assert.doesNotMatch(STYLE_PRESETS.fusion.text, /dsh|deepseek|codex|claude|\{\{model\}\}/i)
+  const complete = fs.readFileSync(new URL('../complete-prompt.zh.md',import.meta.url),'utf8')
+  for (const text of [...Object.values(STYLE_PRESETS).map(style=>style.text), complete]) {
+    assert.doesNotMatch(text, /dsh|deepseek|codex|claude|openai|gpt|\{\{model\}\}/i)
+  }
   assert.match(STYLE_PRESETS.fusion.text, /当前模式的约束/)
 })
