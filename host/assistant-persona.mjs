@@ -9,7 +9,8 @@ export const inject = ['systemPrompt']
 export function stagePlan(plan) {
   requireHost(typeof plan?.suffix==='string'&&Array.isArray(plan.promptSections)&&
     plan.promptSections.length>=1&&plan.promptSections.length<=2&&plan.promptSections.every((s,i)=>
-      s.kind===(i===0?'prefix':'personal')&&typeof s.text==='string'&&s.complete===false&&
+      s.kind===(i===0?'prefix':'personal')&&typeof s.text==='string'&&(s.complete===false||
+        (s.complete===true&&plan.promptSections.length===1&&s.interpolate===false&&s.text.trim().length>0))&&
       (s.interpolate===false||(i===0&&s.interpolate===true&&s.text===STYLE_PRESETS.fusion.text))),'prompt')
   const token = randomBytes(24).toString('hex')
   plans.set(token, {suffix:plan.suffix,promptSections:plan.promptSections.map(s=>({...s}))})
@@ -23,7 +24,7 @@ export function apply(ctx, config) {
     ctx.systemPrompt.section({
       name:section.kind==='prefix'?'deployment:persona-prefix':'deployment:fusion-personal',
       order:prefixOrder+(section.kind==='prefix'?0:0.5),
-      text:section.text, interpolate:section.interpolate===true, complete:false
+      text:section.text, interpolate:section.interpolate===true, complete:section.complete
     })
   }
   ctx.systemPrompt.section({name:'deployment:persona-suffix',

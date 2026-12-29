@@ -84,6 +84,7 @@ function bootSurface(identity){
   useTick(name)
   const entries=core.entriesOfSlot(name).filter(r=>opts.only===undefined||r.options.id===opts.only)
   if(!entries.length)return opts.fallback??opts.children??null
+  if(name==='sidebar.session.action')return h('div',{'data-slot':name},entries.reduceRight((children,r)=>h(Entry,{r,name,p:{...p,children}}),opts.children))
   return h('div',{'data-slot':name},entries.map((r,i)=>h(Entry,{key:r.module+':'+(r.options.id??i),r,name,p})))
  }
  function Entry({r,name,p}){
@@ -92,7 +93,7 @@ function bootSurface(identity){
    props.useStore=sel=>useSource(s,sel);props.actions=s.actions}
   if(name==='sidebar')Object.assign(props,{
    startSession:()=>{throw Error('unexpected session start')},toggleSidebar:()=>fold(),selectPanel:no,setPinned:no,trackEntryClick:no,
-   useRemoteAccess:()=>false,usePanels:f=>f([]),useEntryPins:f=>f([]),useEntryActions:f=>f(false),useShortcuts:f=>f([]),usePanelInfo:f=>f({activePanelId:undefined})})
+   useRemoteAccess:key=>key==='session/create',usePanels:f=>f([]),useEntryPins:f=>f([]),useEntryActions:f=>f(false),useShortcuts:f=>f([]),usePanelInfo:f=>f({activePanelId:undefined})})
   if(name==='sidebar.toggle.badge')Object.assign(props,{useConnectionState:f=>f('connected'),useDesktopUpdate:f=>f({})})
   if(name==='sidebar.settings')Object.assign(props,{
    useSections:f=>{useTick('settings.section');return f(rows())},useConnectionState:f=>f('connected'),useDesktopUpdate:f=>f({}),useShortcuts:f=>f([]),
@@ -107,7 +108,7 @@ function bootSurface(identity){
  window.qaSurface={toggleTheme:v=>{document.documentElement.toggleAttribute('data-ds-dark-theme',v);document.body.toggleAttribute('data-ds-dark-theme',v)},
   duplicate:()=>withLifetime(scopes.get(identity),()=>qaReq(identity).apply(plug)),unload:()=>scopes.get(identity).stop(),reload:()=>{plug=load(identity)},
   deny:()=>{gates=false;permissionOff?.();permissionOff=undefined},allow:()=>{gates=true;permissionOff=permissionCb?.()},
-  counts:()=>({shortcut:core.entriesOfSlot('sidebar.footer.action').filter(r=>r.options.id==='fusion-assistants-v2').length,
+  counts:()=>({shortcut:core.entriesOfSlot('sidebar.session.action').filter(r=>r.options.id==='fusion-assistants-v2').length,
   section:core.entriesOfSlot('settings.section').filter(r=>r.options.id==='fusion-assistants-v2').length})}
  dom.createRoot(document.getElementById('app')).render(h(App))
 }

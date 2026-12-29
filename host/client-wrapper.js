@@ -96,17 +96,17 @@ window.__ModuleLoader__.load({
     // a Settings button in the DOM, create another modal, or substitute a launcher.
     function installShortcut(slots,FusionSettings){
       if(!["entriesOfSlot","getVersion","subscribe","spec"].every(k=>typeof slots[k]==="function"))return
-      const shellSeat="sidebar.settings",foot="sidebar.footer.action",section="settings.section"
+      const shellSeat="sidebar.settings",shortcutSeat="sidebar.session.action",section="settings.section"
       const owner=()=>{const a=slots.entriesOfSlot(shellSeat);return a.length===1&&a[0].module===shellModule?a[0]:undefined}
       const ours=()=>slots.entriesOfSlot(section).some(r=>r.options.id===sectionId&&r.component===FusionSettings)
       const version=()=>slots.getVersion(shellSeat)+":"+slots.getVersion(section)
       const subscribe=fn=>{const a=slots.subscribe(shellSeat,fn),b=slots.subscribe(section,fn);return ()=>{a();b()}}
       // settings.launcher is a declaration lifetime, NOT a seat we occupy. In
       // reviewed hosts it exists only within the authorized native Settings shell.
-      return slots.inject("settings.launcher",()=>slots.inject(foot,()=>{
-        const shell=owner(),s=slots.spec(shellSeat),f=slots.spec(foot)
-        if(!ours()||s?.scope!=="root"||s.kind!=="single"||f?.scope!=="root"||f.kind!=="list"||
-           !shell?.store||slots.entriesOfSlot(foot).some(r=>r.options.id===sectionId))return ()=>{}
+      return slots.inject("settings.launcher",()=>slots.inject(shortcutSeat,()=>{
+        const shell=owner(),s=slots.spec(shellSeat),f=slots.spec(shortcutSeat)
+        if(!ours()||s?.scope!=="root"||s.kind!=="single"||f?.scope!=="root"||f.kind!=="hoc"||
+           !shell?.store||slots.entriesOfSlot(shortcutSeat).some(r=>r.options.id===sectionId))return ()=>{}
         let live=true
         const current=()=>live&&owner()===shell&&ours()
         function FusionShortcut({wide,actions,useStore}){
@@ -122,7 +122,11 @@ window.__ModuleLoader__.load({
               React.createElement("path",{d:"m3.5 8 8.5-4.5L20.5 8 12 12.5zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"})),
             wide?React.createElement("span",null,"融合助手"):null)
         }
-        const dispose=slots.register({name:foot,id:sectionId,order:20,store:shell.store},FusionShortcut)
+        function SessionActions({children,...props}){
+          return React.createElement("div",{className:"fusion-session-actions"},children,
+            React.createElement(FusionShortcut,props))
+        }
+        const dispose=slots.register({name:shortcutSeat,id:sectionId,order:20,store:shell.store},SessionActions)
         return ()=>{live=false;dispose()}
       }))
     }
@@ -142,9 +146,11 @@ window.__ModuleLoader__.load({
   },
   // Installed/scoped/uninstalled by the same DSH stylesheet loader as the sidebar.
   meta:()=>({stylesheets:{"fusion/sidebar.css":{text:()=>`
-    .fusion-shortcut{box-sizing:border-box;display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,10px);max-width:100%;min-height:36px;border:0;border-radius:var(--dsw-radius-md,10px);background:transparent;color:var(--dsw-alias-label-primary,CanvasText);font:inherit;font-size:14px;line-height:22px;margin:2px 0;padding:0 var(--dsh-sidebar-row-padding,12px);cursor:pointer}
+    [data-slot="sidebar.session.action"]:has(.fusion-session-actions){flex:1 1 auto;width:100%;min-width:0}
+    .fusion-session-actions{display:flex;flex-direction:column;gap:4px;width:100%;min-width:0}
+    .fusion-shortcut{width:100%;box-sizing:border-box;display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,10px);max-width:100%;min-height:36px;border:0;border-radius:var(--dsw-radius-md,10px);background:transparent;color:var(--dsw-alias-label-primary,CanvasText);font:inherit;font-size:14px;line-height:22px;margin:2px 0;padding:0 var(--dsh-sidebar-row-padding,12px);cursor:pointer}
     .fusion-shortcut svg{flex:none}.fusion-shortcut span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-    .fusion-shortcut-rail{width:36px;height:36px;justify-content:center;padding:0}
+    .fusion-shortcut-rail{min-width:36px;width:36px;align-self:center;height:36px;justify-content:center;padding:0}
     .fusion-shortcut:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
     .fusion-shortcut:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,ButtonFace)}
     .fusion-shortcut:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,ButtonFace)}

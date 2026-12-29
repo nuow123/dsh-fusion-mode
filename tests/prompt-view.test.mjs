@@ -10,12 +10,12 @@ import {createStore,dataRootForHome} from '../backend/store.mjs'
 import {STYLE_PRESETS,promptSections} from '../backend/styles.mjs'
 const src=fs.readFileSync(new URL('../frontend/client.js',import.meta.url),'utf8')
 const view=vm.runInNewContext(src.slice(0,src.indexOf('export function mountFusionEditor('))+';fusionDraftSections',{TextEncoder})
-test('all four public texts match package sources; 60 mode/input combinations match runtime segment boundaries',()=>{
+test('all four public texts match package sources; 80 mode/input combinations match runtime segment boundaries',()=>{
   const samples=['  literal {{model}} <test> 😀  ','line one\nline two','中'], silent=['',' \n\t ']
   for(const [style,preset] of Object.entries(STYLE_PRESETS)){
-    for(const promptMode of ['default','append','replace'])for(const prompt of [...samples,...silent]){
+    for(const promptMode of ['default','append','replace','complete'])for(const prompt of [...samples,...silent]){
       const c={style,promptMode,prompt}
-      if(promptMode==='replace'&&!prompt.trim()){assert.equal(view(c,preset.text),null);continue}
+      if(['replace','complete'].includes(promptMode)&&!prompt.trim()){assert.equal(view(c,preset.text),null);continue}
       assert.deepEqual(Array.from(view(c,preset.text)),promptSections(c).map(x=>x.text))
     }
     assert.equal(view({style,promptMode:'append',prompt:'x'},undefined),null)

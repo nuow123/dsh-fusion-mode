@@ -74,6 +74,7 @@ const presets={
 export const STYLE_PRESETS=Object.freeze(Object.fromEntries(Object.entries(presets).map(([k,v])=>[k,Object.freeze(v)])))
 export function promptSections(config){
   const style=STYLE_PRESETS[config.style]
+  if(config.promptMode==='complete')return [{kind:'prefix',text:config.prompt,interpolate:false,complete:true}]
   if(config.promptMode==='replace')return [{kind:'prefix',text:config.prompt,interpolate:false,complete:false}]
   const sections=[{kind:'prefix',text:style.text,interpolate:style.interpolate,complete:false}]
   if(config.promptMode==='append'&&config.prompt.trim())sections.push({kind:'personal',text:config.prompt,interpolate:false,complete:false})

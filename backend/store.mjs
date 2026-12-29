@@ -18,7 +18,7 @@ const ID = /^fusion-a-[a-f0-9]{32}$/
 const ROW_ID = /^[a-z][a-z0-9-]{0,63}$/
 const BASE_ID = /^[a-z][a-z0-9-]{0,31}$/
 const DIGEST = /^[a-f0-9]{64}$/
-const MODES = new Set(['default','append','replace'])
+const MODES = new Set(['default','append','replace','complete'])
 // Defense in depth: only independent optional, default-enabled tools are candidates.
 // The verified host catalog must opt in as well. No loader, permission, context,
 // project-instruction, persona, plan-mode, sandbox or plugin-manager switch is allowed.
@@ -66,7 +66,7 @@ function normalizedConfig(input) {
   const description=str(input.description,4096,'description')
   const prompt=str(input.prompt,MAX_TEXT,'prompt')
   if (!MODES.has(input.promptMode)) fail('invalidInput','Unknown prompt mode.')
-  if (input.promptMode === 'replace' && !prompt.trim()) fail('invalidInput','Replacement prompt must not be blank.')
+  if (['replace','complete'].includes(input.promptMode) && !prompt.trim()) fail('invalidInput','Replacement prompt must not be blank.')
   if (!obj(input.overrides) || Object.keys(input.overrides).length>OPTIONAL.size) fail('invalidInput','Invalid plugin switches.')
   const overrides=Object.create(null)
   for (const [id,val] of Object.entries(input.overrides).sort(([a],[b])=>a.localeCompare(b,'en'))) {

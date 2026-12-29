@@ -6,18 +6,19 @@
  * explicit discard/confirmation, history metadata + on-demand content, refresh-after-write.
  * Host registration/authentication is deliberately outside this module.
  */
-const PROMPT_MODE = { default: '默认', append: '追加', replace: '替换' }
+const PROMPT_MODE = { default: '默认', append: '追加', replace: '替换', complete: '完整替换' }
 const PROMPT_HELP = {
   default: '使用选定风格的默认偏好；保存时也会保存下方文字，但它不参与此模式的请求。',
   append: '在选定的风格偏好之后追加你的文字。',
+  complete: '仅使用下方文字作为系统提示词。原生身份、进度及工具指导等系统段将被移除。工具、权限、运行上下文和独立项目指令仍由宿主管理。请填写完整内容，保存后新建会话。',
   replace: '仅替换本插件提供的风格前缀；不会替换系统、项目、权限或安全指令。'
 }
 // A local projection of backend/styles.mjs; contract tests compare exact section texts.
 // Never obtain runtime context or open any user file to produce this view.
 function fusionDraftSections(c,preset){
   if(typeof preset!=='string'||!preset||!own(PROMPT_MODE,c.promptMode)||
-     !checkText(c.prompt,65536)||(c.promptMode==='replace'&&!c.prompt.trim()))return null
-  if(c.promptMode==='replace')return [c.prompt]
+     !checkText(c.prompt,65536)||(['replace','complete'].includes(c.promptMode)&&!c.prompt.trim()))return null
+  if(['replace','complete'].includes(c.promptMode))return [c.prompt]
   return c.promptMode==='append'&&c.prompt.trim()?[preset,c.prompt]:[preset]
 }
 const ERROR = {
@@ -102,7 +103,7 @@ function validShape(c) {
     checkText(c.name,160)&&!!c.name.trim()&&!/[\r\n\t]/.test(c.name)&&checkText(c.description,4096)&&
     checkText(c.prompt,65536)&&['fusion','codex','claude-code','custom'].includes(c.style)&&
     typeof c.baseMode==='string'&&/^[a-z][a-z0-9-]*$/.test(c.baseMode)&&own(PROMPT_MODE,c.promptMode)&&
-    (c.promptMode!=='replace'||!!c.prompt.trim())&&plain(c.overrides)&&
+    (!['replace','complete'].includes(c.promptMode)||!!c.prompt.trim())&&plain(c.overrides)&&
     Object.entries(c.overrides).every(([id,v])=>optional.has(id)&&typeof v==='boolean')
 }
 function safeImport(document) {
@@ -685,10 +686,10 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
     box.replaceChildren(hint((isDirty(e)?'未保存草稿':'编辑时读取的已保存版本')+' · '+PROMPT_MODE[c.promptMode]+' · '+(style(c.style)?.label||c.style)))
     if(!parts){box.append(hint('无法预览：请检查风格是否可用、文字是否有效、替换内容是否为空。'));return}
     parts.forEach((part,i)=>{
-      box.append(hint(i===1?'第二段：个人追加（字面文字）':c.promptMode==='replace'?'第一段：个人替换（字面文字）':'第一段：包内风格原文'),
+      box.append(hint(i===1?'第二段：个人追加（字面文字）':c.promptMode==='complete'?'完整系统正文（字面文字）':c.promptMode==='replace'?'第一段：个人替换（字面文字）':'第一段：包内风格原文'),
         el('pre','fe-preview',part))
     })
-    box.append(hint('只列出本插件提供的偏好片段。包内模板占位符保留原样；不含宿主、项目、工具、权限、运行时上下文或模型最终收到的完整系统提示词。'))
+    box.append(hint(c.promptMode==='complete'?PROMPT_HELP.complete:'只列出本插件提供的偏好片段。包内模板占位符保留原样；不含宿主、项目、工具、权限、运行时上下文或模型最终收到的完整系统提示词。'))
   }
   function promptGuide(){
     const box=section('提示词管理'),e=chosen()
@@ -827,7 +828,7 @@ export function mountFusionEditor(rootElement,{request,onSelect,onRecovered}={})
        hint(PROMPT_HELP[c.promptMode]||'不可用。'))
       // Previously saved text and history snippets must not appear just by switching assistants.
       if(!c.prompt||editPrivate){
-        edit.append(field('个人偏好提示词（勿填写凭据或机密）',c.prompt,v=>{editPrivate=true;changeDraft({prompt:v})},{id:'prompt',multiline:true,prompt:true,max:65536,get:()=>e.value.prompt}))
+        edit.append(field(c.promptMode==='complete'?'完整系统提示词（必填，勿填写凭据或机密）':'个人偏好提示词（勿填写凭据或机密）',c.prompt,v=>{editPrivate=true;changeDraft({prompt:v})},{id:'prompt',multiline:true,prompt:true,max:65536,get:()=>e.value.prompt}))
         refs.hidePrompt=button('隐藏偏好文字',()=>{editPrivate=false;effectiveOpen=false;render();focusKey({id:'edit-prompt'})},{id:'hide-prompt'});edit.append(refs.hidePrompt)
       }else edit.append(button('显示并编辑个人偏好',()=>{editPrivate=true;render();focusKey({id:'prompt'})},{id:'edit-prompt'}))
       edit.append(selectField('基础模式',c.baseMode,catalog?.baseModes||[],v=>{if(v!==c.baseMode)changeDraft({baseMode:v,overrides:{}},true)},'base'),

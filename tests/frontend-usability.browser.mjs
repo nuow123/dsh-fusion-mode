@@ -130,7 +130,7 @@ async function verifySidebar(){
  const counts=()=>ev('qaSurface.counts()'),call=n=>ev('qaSurface.'+n+'()')
  const ready=()=>wait(()=>one(entry,'!!n&&!n.disabled'))
  await ready()
- check('wide native sidebar has one labeled assistant button and no editor fetch',await textAt(entry)==='融合助手'&&await one(entry,'n.getAttribute("aria-label")==="融合助手设置"&&n.closest("[data-slot]")?.dataset.slot==="sidebar.footer.action"')&&calls.length===0)
+ check('wide native sidebar has one labeled assistant button and no editor fetch',await textAt(entry)==='融合助手'&&await one(entry,'n.getAttribute("aria-label")==="融合助手设置"&&n.closest("[data-slot]")?.dataset.slot==="sidebar.session.action"')&&calls.length===0)
  await shot('01-sidebar-wide')
  await click(entry);await idle()
  check('only existing SettingsPanel opens directly on registered Fusion section',await textAt(navCurrent)==='融合助手'&&await ev('document.querySelectorAll('+Q(panel)+').length===1')&&await visible('.fe-grid'))
@@ -177,13 +177,17 @@ async function verifySidebar(){
  check('mouse close returns focus to its own sidebar opener',focusTrace.afterFirstClose.control==='sidebar-entry')
  const before=calls.length
  await click(toggle);await wait(()=>one(entry,'!!n&&!n.textContent&&n.classList.contains("fusion-shortcut-rail")'))
+ await wait(()=>one(entry,'n.getBoundingClientRect().width===36'))
  check('collapsed rail keeps its 36px target, accessible name and tooltip',await one(entry,'n.title==="融合助手设置"&&n.getAttribute("aria-label")===n.title&&n.getBoundingClientRect().width===36'))
  await focus(entry);await conn.call('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'active'}]})
  await key('Tab',8);await key('Tab')
  check('keyboard can reach collapsed entry and see its high contrast focus',await active()==='sidebar-entry'&&await one(entry,'parseFloat(getComputedStyle(n).outlineWidth)>=2'))
  await conn.call('Emulation.setEmulatedMedia',{features:[]});await shot('05-sidebar-rail')
  await key('Enter');await idle();check('Enter on rail opens same exact section without a write',await textAt(navCurrent)==='融合助手'&&mutations()===0)
- await ck('assistant-'+A.id);await idle();await input('description','仅用于界面验证')
+ await ck('assistant-'+A.id);await idle();await select('prompt-mode','complete')
+ check('fourth mode selected with replacement warning',await val('prompt-mode')==='complete'&&await textAt('.fusion-editor').then(t=>t.includes('仅使用下方文字作为系统提示词')))
+ await shot('08-complete')
+ await input('description','仅用于界面验证')
  check('unsaved state is reflected in local badge and stable live region',await textAt('.fe-chip')==='有未保存更改'&&await one('.fe-status','n.dataset.state==="draft"')&&mutations()===0)
  // Exercise native navigation/close first (not an artificial history mutation).
  const other=panel+' nav button:not([aria-current=true])'
